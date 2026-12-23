@@ -1,0 +1,2 @@
+ALTER TABLE notes ADD COLUMN body_markdown TEXT NOT NULL DEFAULT '';
+ALTER TABLE note_templates ADD COLUMN body_markdown TEXT NOT NULL DEFAULT '';

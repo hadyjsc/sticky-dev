@@ -1,0 +1,14 @@
+node_modules/
+dist/
+src-tauri/
+design/
+.qoder/
+.cline/
+AGENTS.md
+package-lock.json
+CHANGELOG.md
+README.md
+docs/
+LICENSE
+.github/
+*.db

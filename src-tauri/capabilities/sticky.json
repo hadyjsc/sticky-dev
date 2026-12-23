@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "sticky",
+  "description": "Floating sticky note windows. Events, the resize drag handle, and StickyDev's own commands; no filesystem or other window permissions.",
+  "windows": ["sticky-*"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-resize-dragging"
+  ]
+}

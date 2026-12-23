@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E2618"/>
+      <stop offset="1" stop-color="#16120C"/>
+    </linearGradient>
+    <linearGradient id="note" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F4C46A"/>
+      <stop offset="1" stop-color="#DFA033"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FBD994"/>
+      <stop offset="1" stop-color="#EBB555"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="url(#tile)"/>
+  <rect x="41.5" y="41.5" width="941" height="941" rx="210.5" fill="none" stroke="#504639" stroke-opacity="0.55" stroke-width="3"/>
+
+  <path d="M 214 228 H 794 Q 832 228 832 266 V 636 L 654 814 H 214 Q 176 814 176 776 V 228 Z"
+        fill="#000000" fill-opacity="0.32" transform="translate(10 20)"/>
+
+  <path d="M 214 214 H 794 Q 832 214 832 252 V 640 L 652 820 H 214 Q 176 820 176 782 V 252 Q 176 214 214 214 Z"
+        fill="url(#note)"/>
+
+  <path d="M 832 640 L 652 820 L 652 640 Z" fill="url(#fold)"/>
+  <path d="M 832 640 L 652 820" fill="none" stroke="#B57E1E" stroke-opacity="0.55" stroke-width="6"/>
+
+  <path d="M 304 438 L 462 532 L 304 626" fill="none" stroke="#1B150D" stroke-width="74" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 552 632 H 724" fill="none" stroke="#1B150D" stroke-width="74" stroke-linecap="round"/>
+</svg>
