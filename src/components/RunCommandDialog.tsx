@@ -1,0 +1,192 @@
+import { useId } from "react";
+
+import { isModKey, SHORTCUTS } from "../lib/shortcuts";
+import type { Command, Note, RunMode } from "../types";
+import { Kbd } from "./Kbd";
+import { Modal } from "./Modal";
+
+export type { RunMode } from "../types";
+
+interface RunCommandDialogProps {
+  command: Command | null;
+  mode: RunMode;
+  note: Note;
+  busy: boolean;
+  error: string | null;
+  trustChecked: boolean;
+  onTrustChange: (checked: boolean) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}
+
+export function RunCommandDialog({
+  command,
+  mode,
+  note,
+  busy,
+  error,
+  trustChecked,
+  onTrustChange,
+  onCancel,
+  onConfirm,
+}: RunCommandDialogProps) {
+  const titleId = useId();
+  const bodyId = useId();
+  const newWindow = mode === "new-window";
+  const shellChip =
+    command && command.shell === "wsl" && command.wslDistro
+      ? `WSL · ${command.wslDistro}`
+      : (command?.shell ?? "");
+
+  function handleClose() {
+    if (!busy) {
+      onCancel();
+    }
+  }
+
+  return (
+    <Modal
+      open={command !== null}
+      onClose={handleClose}
+      labelledBy={titleId}
+      describedBy={bodyId}
+      role="alertdialog"
+      className="w-[512px]"
+      closeOnBackdrop
+    >
+      {command ? (
+        <div
+          className="flex flex-col gap-md p-lg"
+          onKeyDown={(event) => {
+            if (isModKey(event) && event.key === "Enter") {
+              event.preventDefault();
+              if (!busy) {
+                onConfirm();
+              }
+            }
+          }}
+        >
+          <header className="flex items-center justify-between gap-sm">
+            <div className="flex min-w-0 items-center gap-sm">
+              <span
+                className="material-symbols-outlined text-title-lg text-primary"
+                aria-hidden="true"
+              >
+                {newWindow ? "open_in_new" : "terminal"}
+              </span>
+              <h2 id={titleId} className="truncate text-title-lg font-headline text-on-surface">
+                Run this command?
+              </h2>
+            </div>
+            <span
+              className={`shrink-0 rounded-sm px-xs py-0.5 font-mono text-mono-sm ${
+                command.shell === "wsl"
+                  ? "bg-secondary-container text-on-surface"
+                  : "bg-primary-container text-on-primary-container"
+              }`}
+            >
+              {shellChip}
+            </span>
+          </header>
+
+          <div id={bodyId} className="flex flex-col gap-sm">
+            {command.title.trim() ? (
+              <p className="text-label-lg text-on-surface">{command.title.trim()}</p>
+            ) : null}
+            <div className="flex items-start gap-xs text-on-surface-variant">
+              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                folder
+              </span>
+              <span className="min-w-0 break-all font-mono text-mono-sm">{command.cwd}</span>
+            </div>
+            <div className="rounded-md border border-outline-variant bg-surface-container-lowest p-md">
+              <code className="block max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-mono-md text-on-surface">
+                {command.commandText}
+              </code>
+            </div>
+            {command.envVars.length > 0 ? (
+              <section
+                aria-label="Environment variables"
+                className="rounded-md border border-outline-variant bg-surface-container-low p-sm"
+              >
+                <div className="flex items-center gap-xs text-label-md text-on-surface">
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    variable_add
+                  </span>
+                  <span>Environment variables</span>
+                </div>
+                <dl className="mt-xs flex flex-col gap-0.5">
+                  {command.envVars.map((item, index) => (
+                    <div
+                      key={`${item.key}-${index}`}
+                      className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-sm font-mono text-mono-sm"
+                    >
+                      <dt className="break-all text-primary">{item.key}</dt>
+                      <dd className="min-w-0 break-all whitespace-pre-wrap text-on-surface">
+                        {item.value.length > 0 ? item.value : "(empty)"}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-xs text-body-sm text-on-surface-variant">
+                  Passed to the process environment. Not added to the command text.
+                </p>
+              </section>
+            ) : null}
+            <p className="text-body-sm text-on-surface-variant">
+              {newWindow
+                ? "A new window opens outside StickyDev and runs the command there."
+                : "Output will stream to a new tab in the bottom terminal dock."}
+            </p>
+            {!note.trustedForCommands ? (
+              <label className="mt-xs flex cursor-pointer items-start gap-sm rounded-md border border-outline-variant bg-surface-container-low p-sm">
+                <input
+                  type="checkbox"
+                  checked={trustChecked}
+                  onChange={(event) => onTrustChange(event.target.checked)}
+                  disabled={busy}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-label-lg text-on-surface">Trust this note</span>
+                  <span className="text-body-sm text-on-surface-variant">
+                    Skip this dialog when you click Run in this note. Commands still never start on
+                    their own.
+                  </span>
+                </span>
+              </label>
+            ) : null}
+          </div>
+
+          {error ? (
+            <p role="alert" className="text-body-sm text-error">
+              {error}
+            </p>
+          ) : null}
+
+          <footer className="flex items-center justify-end gap-sm pt-xs">
+            <button type="button" className="btn btn-secondary" onClick={onCancel} disabled={busy}>
+              Cancel
+              <Kbd>{SHORTCUTS.escape}</Kbd>
+            </button>
+            <button type="button" className="btn btn-run" onClick={onConfirm} disabled={busy}>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                play_arrow
+              </span>
+              <span>
+                {busy
+                  ? newWindow
+                    ? "Opening…"
+                    : "Starting…"
+                  : newWindow
+                    ? "Run in new window"
+                    : "Run"}
+              </span>
+              <Kbd>{SHORTCUTS.run}</Kbd>
+            </button>
+          </footer>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}

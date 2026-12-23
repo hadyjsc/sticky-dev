@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "StickyDev",
+  "version": "1.0.0",
+  "identifier": "dev.stickydev.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "StickyDev",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 1024,
+        "minHeight": 680,
+        "resizable": true,
+        "fullscreen": false,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost",
+      "devCsp": "default-src 'self' http://127.0.0.1:1420; img-src 'self' data: blob: http://127.0.0.1:1420; style-src 'self' 'unsafe-inline' http://127.0.0.1:1420; font-src 'self' data: http://127.0.0.1:1420; script-src 'self' 'unsafe-inline' 'unsafe-eval' http://127.0.0.1:1420; worker-src 'self' blob: http://127.0.0.1:1420; connect-src ipc: http://ipc.localhost http://127.0.0.1:1420 ws://127.0.0.1:1420"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "category": "DeveloperTool",
+    "shortDescription": "Sticky notes and project manager for developers",
+    "longDescription": "StickyDev is a desktop sticky-notes and project manager for developers. Organize projects, notes, and todo checklists, attach and preview files, keep highlighted code snippets, and run saved commands in an embedded terminal dock, a new window, or WSL after explicit confirmation.",
+    "publisher": "StickyDev",
+    "copyright": "Copyright (c) 2026 StickyDev",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI2RkREQjMwRTcwNjVCOUUKUldTZVd3Ym5NTnY5dHNXU0tuUWxUeno0ZWNyTDNuYmtaMXVEUld3VTZ5Q2ZseEtRTTcyWFF6L0wK",
+      "endpoints": [],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}
