@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Closing a terminal tab checks whether its process is still running and asks for confirmation before stopping and closing it.
 - Sticky windows update in place when notes and commands change in the main window, and close when their note is deleted.
 - Applications open through the operating system's default open handler, like opening them from the desktop. Environment variables still use the child process launcher so they reach the process.
-- Release builds embed the updater public key and check `https://github.com/hadyjsc/sticky-dev/releases/latest/download/latest.json`, so the startup check and **Check for updates** in Settings can find, download, verify, and install new releases. Development runs use the `dev.stickydev.desktop.dev` identifier and report updates as not configured.
+- Release builds embed the updater public key and check `https://github.com/hadyjsc/sticky-dev/releases/latest/download/latest.json`, so the startup check and **Check for updates** in Settings can find, download, verify, and install new releases. Development runs use the `dev.stickydev.desktop.dev` identifier with the same update endpoint and key.
 - Schema v10 adds `command_groups` and step ordering. Schema v11 rebuilds `commands` and `command_runs` for application commands while keeping existing shell commands and fixtures upgrading cleanly. Schema v12 repairs databases stamped as v11 without a full rebuild and allows `run_mode = 'app'`.
 - Encrypted backups now include command groups, step order, application paths, and icons.
 
