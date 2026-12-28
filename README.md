@@ -375,7 +375,7 @@ To publish a release manually:
    Paste `release-notes.md` into the release description. Asset filenames must match the URLs inside `latest.json`, and `latest.json` must be attached to the release marked Latest because the app fetches it from `/releases/latest/download/latest.json`.
 6. Commit the changes and tag the commit as `v<version>`. Push only when needed.
 
-Installed builds made before this updater configuration (including the 1.0.0 builds on the release page, whose `latest.json` and signatures are absent and whose endpoint list was empty) cannot update themselves. Install one build made with this configuration manually; builds after that check the release page on startup and in Settings.
+Installed builds made before this updater configuration (including the 1.0.0 builds on the release page, whose `latest.json` and signatures are absent and whose endpoint list was empty) cannot update themselves. Install one 1.1.0 or later build manually; builds after that check the release page on startup and in Settings.
 
 The repository has no continuous integration workflow; verification and publishing steps above run locally.
 
@@ -394,7 +394,7 @@ A database newer than the installed app is refused, so an older build never modi
 
 ### What uninstall does to app data
 
-Both Windows installers were installed, upgraded, and uninstalled silently during the 0.2.0 verification run before the 1.0.0 release. The 1.0.0 release has not repeated clean-machine installer and uninstall tests. Observed behavior from that run:
+Both Windows installers were installed, upgraded, and uninstalled silently during the 0.2.0 verification run before the 1.0.0 release. The 1.0.0 and 1.1.0 releases have not repeated clean-machine installer and uninstall tests. Observed behavior from that run:
 
 | Installer | Installs to | Uninstall entry | Shortcuts | Left behind after uninstall |
 | --- | --- | --- | --- | --- |

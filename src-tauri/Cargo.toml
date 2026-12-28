@@ -1,6 +1,6 @@
 [package]
 name = "stickydev"
-version = "1.0.0"
+version = "1.1.0"
 description = "Sticky notes and project manager for developers"
 authors = ["StickyDev"]
 license = "MIT"

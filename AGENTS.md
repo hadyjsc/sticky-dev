@@ -21,7 +21,7 @@ StickyDev is a local-first desktop sticky-notes and project manager for develope
 - Frontend: React 19, TypeScript 7, Vite 8, Tailwind CSS 4, TipTap 3, xterm.js, Shiki, pdf.js, Vitest, and Testing Library.
 - Backend: Rust, Tauri 2, SQLite through rusqlite with bundled SQLite, portable-pty, Argon2id, and ChaCha20-Poly1305.
 - Targets: Windows 10/11, macOS, and Linux. Shell choices follow the host platform.
-- Current release line: `1.0.0`, schema version `12`, backup format version `1`.
+- Current release line: `1.1.0`, schema version `12`, backup format version `1`.
 - App identifier: `dev.stickydev.desktop`.
 
 ## Non-negotiable guardrails
@@ -166,8 +166,8 @@ Keep these honest when updating docs or release notes:
 - Forward migrations only. Downgrades require a matching backup or pre-migration snapshot.
 - New-window command runs are detached and have no Stop, Restart, or exit code. Environment variable values are stored in plain text.
 - macOS and Linux builds, Unix shells, Unix new-window launchers, and desktop integration have not been run in this environment; they are covered by unit tests only.
-- The updater is configured for GitHub releases at `hadyjsc/sticky-dev`, but no release has been built with this endpoint and matching signing key yet. Existing 1.0.0 installs and builds on the release page have no `latest.json`, signatures, or endpoint, so they need one manual install before in-app updates work. Authenticode signing, installer flows, and live self-updates have not been exercised end to end with production certificates.
-- Installer clean-install, upgrade, and uninstall checks were last run for 0.2.0 on a development machine, not a clean VM, and were not repeated for 1.0.0.
+- The updater is configured for GitHub releases at `hadyjsc/sticky-dev` with the matching signing key from 1.1.0 onward. 1.0.0 installs and builds on the release page have no `latest.json`, signatures, or endpoint, so they need one manual install of a 1.1.0 or later build before in-app updates work. Until a published release includes `latest.json`, the in-app check reports that no update manifest was found. Authenticode signing, installer flows, and live self-updates have not been exercised end to end with production certificates.
+- Installer clean-install, upgrade, and uninstall checks were last run for 0.2.0 on a development machine, not a clean VM, and were not repeated for 1.0.0 or 1.1.0.
 - E2E is Windows-only and cannot automate native file pickers, tray menu, global shortcut, multi-slot sticky resizing, installer flows, or signed update handoff. There is no frontend lint step beyond Prettier and `tsc --noEmit`.
 - Accessibility checks are automated at the token, theme, component, and keyboard level only. No screen reader or manual OS high-contrast, forced-colors, or reduced-motion pass has been recorded.
 - Note content has no embedded image insert, row or column reordering, or version history. CSV preview is read-only, capped at 2000 rows, and has no delimiter override.

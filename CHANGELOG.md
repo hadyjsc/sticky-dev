@@ -5,20 +5,25 @@ All notable changes to StickyDev are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-28
 
 ### Added
 
+- Command groups: create named groups per note, order saved commands as numbered steps, run a group in sequence in a terminal tab or new window, launch all-application groups with a single Launch button, and collapse or expand groups with a header chevron. Groups and step order are included in backups.
 - Installed application commands that discover Start Menu shortcuts on Windows, `.app` bundles on macOS, and `.desktop` entries on Linux, store the application path and PNG icon, show the icon in command lists, sticky windows, and dialogs, and launch applications outside StickyDev after confirmation.
+- **Browse** in the Installed application tab to pick an application that is not in the discovered list. StickyDev validates the file, derives its name, and stores its icon.
 - Application steps inside command groups, including all-application groups with a single Launch button.
 - Application runs in command history with run mode `app`, path, and unavailable exit code.
-- **Browse** in the Installed application tab to pick an application that is not in the discovered list. StickyDev validates the file, derives its name, and stores its icon.
+- Icon-only Run button on command rows in floating sticky windows that opens or focuses the main window and runs the command after the usual confirmation.
 
 ### Changed
 
-- Schema v11 rebuilds `commands` and `command_runs` for application commands while keeping existing shell commands and fixtures upgrading cleanly.
+- Closing a terminal tab checks whether its process is still running and asks for confirmation before stopping and closing it.
+- Sticky windows update in place when notes and commands change in the main window, and close when their note is deleted.
 - Applications open through the operating system's default open handler, like opening them from the desktop. Environment variables still use the child process launcher so they reach the process.
-- Encrypted backups now include application paths and icons.
+- Release builds embed the updater public key and check `https://github.com/hadyjsc/sticky-dev/releases/latest/download/latest.json`, so the startup check and **Check for updates** in Settings can find, download, verify, and install new releases. Development runs use the `dev.stickydev.desktop.dev` identifier and report updates as not configured.
+- Schema v10 adds `command_groups` and step ordering. Schema v11 rebuilds `commands` and `command_runs` for application commands while keeping existing shell commands and fixtures upgrading cleanly. Schema v12 repairs databases stamped as v11 without a full rebuild and allows `run_mode = 'app'`.
+- Encrypted backups now include command groups, step order, application paths, and icons.
 
 ### Fixed
 
