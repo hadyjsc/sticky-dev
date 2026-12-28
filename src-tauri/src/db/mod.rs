@@ -70,6 +70,10 @@ const MIGRATIONS: &[(u32, &str)] = &[
     ),
     (10, include_str!("../../migrations/0010_command_groups.sql")),
     (11, include_str!("../../migrations/0011_app_commands.sql")),
+    (
+        12,
+        include_str!("../../migrations/0012_repair_app_command_constraints.sql"),
+    ),
 ];
 
 pub fn latest_version() -> i64 {
@@ -321,6 +325,71 @@ mod tests {
             row.get(0)
         })
         .expect("count")
+    }
+
+    #[test]
+    fn v12_repair_accepts_app_commands_and_app_runs_on_a_legacy_v11_database() {
+        let dir = temp_dir("legacy-v11");
+        let db_path = dir.join("stickydev.db");
+        fs::copy(fixture_path("v8.db"), &db_path).expect("copy fixture");
+        let legacy = Connection::open(&db_path).expect("raw open");
+        legacy
+            .execute_batch(
+                "PRAGMA foreign_keys = OFF;
+                 CREATE TABLE IF NOT EXISTS command_groups (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+                   title TEXT NOT NULL,
+                   sort_order INTEGER NOT NULL DEFAULT 0,
+                   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                 );
+                 ALTER TABLE commands ADD COLUMN show_on_sticky INTEGER NOT NULL DEFAULT 1 CHECK (show_on_sticky IN (0, 1));
+                 ALTER TABLE commands ADD COLUMN group_id INTEGER REFERENCES command_groups(id) ON DELETE SET NULL;
+                 ALTER TABLE commands ADD COLUMN group_order INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE commands ADD COLUMN kind TEXT NOT NULL DEFAULT 'shell' CHECK (kind IN ('shell', 'app'));
+                 ALTER TABLE commands ADD COLUMN app_path TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE commands ADD COLUMN app_icon TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE command_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'shell' CHECK (kind IN ('shell', 'app'));
+                 ALTER TABLE command_runs ADD COLUMN app_path TEXT NOT NULL DEFAULT '';
+                 PRAGMA user_version = 11;",
+            )
+            .expect("legacy v11 schema");
+        assert!(
+            legacy
+                .execute(
+                    "INSERT INTO commands (note_id, title, shell, cwd, command_text) VALUES (1, 'App', '', '', 'C:\\\\Apps\\\\tool.exe')",
+                    [],
+                )
+                .is_err(),
+            "legacy schema should still reject an app command"
+        );
+        drop(legacy);
+
+        let conn = open(&db_path).expect("upgrade legacy v11 database");
+        assert_eq!(user_version(&conn).expect("version"), latest_version());
+        let project = projects::create(&conn, "Core API", "amber").expect("project");
+        let note = notes::create(&conn, project.id).expect("note");
+        conn.execute(
+            "INSERT INTO commands (note_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, app_icon)
+             VALUES (?1, 'Open editor', 'app', '', '', '', 'C:\\\\Apps\\\\Code.exe', 'C:\\\\Apps\\\\Code.exe', 'data:image/png;base64,iVBORw0KGgo=')",
+            [note.id],
+        )
+        .expect("app command insert");
+        let command_id: i64 = conn
+            .query_row(
+                "SELECT id FROM commands WHERE title = 'Open editor'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("app command id");
+        conn.execute(
+            "INSERT INTO command_runs (note_id, command_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, run_mode, status)
+             VALUES (?1, ?2, 'Open editor', 'app', '', '', '', 'C:\\\\Apps\\\\Code.exe', 'C:\\\\Apps\\\\Code.exe', 'app', 'launched')",
+            rusqlite::params![note.id, command_id],
+        )
+        .expect("app run insert");
+        verify_database(&conn).expect("integrity after repair");
     }
 
     #[test]

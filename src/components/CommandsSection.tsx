@@ -27,7 +27,7 @@ import {
 } from "../lib/envVars";
 import { errorMessage } from "../lib/errors";
 import { showNotice } from "../lib/notice";
-import { isModKey } from "../lib/shortcuts";
+import { IS_MAC, IS_WINDOWS, isModKey } from "../lib/shortcuts";
 import { firstLine, formatCount } from "../lib/text";
 import { useTerminal } from "../state/terminal";
 import { useWorkspace } from "../state/workspace";
@@ -781,6 +781,7 @@ export function CommandsSection({ note }: CommandsSectionProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [browsingFolder, setBrowsingFolder] = useState(false);
+  const [browsingApp, setBrowsingApp] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
   const [installedApps, setInstalledApps] = useState<InstalledApp[]>([]);
@@ -957,6 +958,38 @@ export function CommandsSection({ note }: CommandsSectionProps) {
 
   function removeEnvRow(index: number) {
     setEnvVarsDraft((previous) => previous.filter((_, itemIndex) => itemIndex !== index));
+  }
+
+  async function browseApp() {
+    if (saving || browsingApp) {
+      return;
+    }
+    setBrowsingApp(true);
+    setFormError(null);
+    try {
+      const selected = await open({
+        directory: false,
+        multiple: false,
+        title: "Choose an application",
+        ...(appPath.trim().length > 0 ? { defaultPath: appPath.trim() } : {}),
+        filters: IS_MAC
+          ? [{ name: "Applications", extensions: ["app"] }]
+          : IS_WINDOWS
+            ? [{ name: "Applications", extensions: ["exe", "lnk", "bat", "cmd", "msc"] }]
+            : [{ name: "Applications", extensions: ["desktop"] }],
+      });
+      if (typeof selected !== "string" || selected.length === 0) {
+        return;
+      }
+      const inspected = await api.inspectApp(selected);
+      setAppPath(inspected.path);
+      setAppIcon(inspected.icon);
+      setAppName(inspected.name);
+    } catch (error) {
+      setFormError(`Could not open the application picker: ${errorMessage(error)}`);
+    } finally {
+      setBrowsingApp(false);
+    }
   }
 
   async function browseFolder() {
@@ -1550,6 +1583,18 @@ export function CommandsSection({ note }: CommandsSectionProps) {
                     <button
                       type="button"
                       className="btn btn-secondary"
+                      onClick={() => void browseApp()}
+                      disabled={saving || browsingApp}
+                      aria-label="Browse for an application"
+                    >
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        folder_open
+                      </span>
+                      {browsingApp ? "Opening…" : "Browse"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
                       onClick={() => setAppRefresh((value) => value + 1)}
                       disabled={saving || appStatus === "loading"}
                     >
@@ -1719,8 +1764,8 @@ export function CommandsSection({ note }: CommandsSectionProps) {
                   </div>
                 ) : (
                   <p className="text-body-sm text-on-surface-variant">
-                    Choose an installed application from the list. StickyDev stores its path and
-                    icon with this note.
+                    Choose an installed application from the list, or use Browse when it is not
+                    listed. StickyDev stores its path and icon with this note.
                   </p>
                 )}
               </div>

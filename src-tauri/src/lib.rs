@@ -142,6 +142,7 @@ pub fn run() {
             shell::distros::list_wsl_distros,
             shell::launch::run_command_in_new_window,
             apps::list_installed_apps,
+            apps::inspect_app,
             apps::run_app_command,
             sticky::open_sticky_note,
             sticky::sticky_window_info,

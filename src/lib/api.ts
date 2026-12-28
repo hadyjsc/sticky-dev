@@ -287,6 +287,10 @@ export function listInstalledApps(refresh = false): Promise<InstalledApp[]> {
   return invoke<InstalledApp[]>("list_installed_apps", { refresh });
 }
 
+export function inspectApp(path: string): Promise<InstalledApp> {
+  return invoke<InstalledApp>("inspect_app", { path });
+}
+
 export function runAppCommand(commandId: number): Promise<CommandRun> {
   return invoke<CommandRun>("run_app_command", { commandId });
 }

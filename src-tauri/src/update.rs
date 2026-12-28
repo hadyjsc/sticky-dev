@@ -386,13 +386,17 @@ mod tests {
             (9, include_str!("../migrations/0009_sticky_visibility.sql")),
             (10, include_str!("../migrations/0010_command_groups.sql")),
             (11, include_str!("../migrations/0011_app_commands.sql")),
-            (12, "CREATE TABLE update_marker (id INTEGER PRIMARY KEY);"),
+            (
+                12,
+                include_str!("../migrations/0012_repair_app_command_constraints.sql"),
+            ),
+            (13, "CREATE TABLE update_marker (id INTEGER PRIMARY KEY);"),
         ];
         let upgraded = db::open_with_migrations(&db_path, &migrations).expect("upgrade");
         let version: i64 = upgraded
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .expect("user_version");
-        assert_eq!(version, 12);
+        assert_eq!(version, 13);
         let projects_after: i64 = upgraded
             .query_row("SELECT COUNT(*) FROM projects", [], |row| row.get(0))
             .expect("project count");

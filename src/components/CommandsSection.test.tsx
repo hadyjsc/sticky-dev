@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 import * as api from "../lib/api";
 import { showNotice } from "../lib/notice";
@@ -31,6 +32,7 @@ vi.mock("../lib/api", () => ({
   runCommandInNewWindow: vi.fn(),
   runAppCommand: vi.fn(),
   listInstalledApps: vi.fn(),
+  inspectApp: vi.fn(),
   listWslDistros: vi.fn(),
   listCommandRuns: vi.fn(),
 }));
@@ -176,6 +178,12 @@ beforeEach(() => {
     exitCode: null,
   });
   vi.mocked(api.listInstalledApps).mockResolvedValue([]);
+  vi.mocked(api.inspectApp).mockResolvedValue({
+    id: "c:\\custom\\tool.exe",
+    name: "Tool",
+    path: "C:\\Custom\\Tool.exe",
+    icon: "data:image/png;base64,iVBORw0KGgo=",
+  });
   vi.mocked(api.listWslDistros).mockResolvedValue([]);
   vi.mocked(api.listCommandRuns).mockResolvedValue([]);
 });
@@ -717,6 +725,82 @@ describe("CommandsSection application commands", () => {
       }),
     );
     expect(showNotice).toHaveBeenCalledWith("Application added.");
+  });
+
+  it("browses for an unlisted application and stores its inspected path and icon", async () => {
+    const user = userEvent.setup();
+    vi.mocked(openDialog).mockResolvedValue("C:\\Custom\\Tool.exe");
+    const { workspace } = setup();
+    workspace.createCommand.mockResolvedValue(
+      makeCommand({
+        id: 100,
+        title: "Custom tool",
+        kind: "app",
+        shell: "",
+        cwd: "",
+        commandText: "C:\\Custom\\Tool.exe",
+        appPath: "C:\\Custom\\Tool.exe",
+        appIcon: "data:image/png;base64,iVBORw0KGgo=",
+      }),
+    );
+
+    render(<CommandsSection note={makeNote()} />);
+
+    await user.click(screen.getByRole("button", { name: "Add command" }));
+    await user.click(screen.getByRole("button", { name: "Installed application" }));
+    await screen.findByText("No applications found");
+    await user.click(screen.getByRole("button", { name: "Browse for an application" }));
+
+    await waitFor(() => expect(openDialog).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(openDialog).mock.calls[0]?.[0]).toMatchObject({
+      directory: false,
+      multiple: false,
+      title: "Choose an application",
+    });
+    await waitFor(() => expect(api.inspectApp).toHaveBeenCalledWith("C:\\Custom\\Tool.exe"));
+    expect(screen.getByText("C:\\Custom\\Tool.exe")).toBeInTheDocument();
+    expect(screen.getByText("Tool")).toBeInTheDocument();
+    expect(
+      document.querySelector('img[src="data:image/png;base64,iVBORw0KGgo="]'),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Title (optional)"), "Custom tool");
+    const form = screen.getByLabelText("Title (optional)").closest("form");
+    expect(form).not.toBeNull();
+    await user.click(within(form as HTMLFormElement).getByRole("button", { name: "Add command" }));
+
+    await waitFor(() =>
+      expect(workspace.createCommand).toHaveBeenCalledWith(1, {
+        title: "Custom tool",
+        kind: "app",
+        shell: "",
+        wslDistro: "",
+        cwd: "",
+        commandText: "C:\\Custom\\Tool.exe",
+        appPath: "C:\\Custom\\Tool.exe",
+        appIcon: "data:image/png;base64,iVBORw0KGgo=",
+        envVars: [],
+      }),
+    );
+  });
+
+  it("shows an error when a browsed application path is rejected", async () => {
+    const user = userEvent.setup();
+    vi.mocked(openDialog).mockResolvedValue("C:\\Custom\\notes.txt");
+    vi.mocked(api.inspectApp).mockRejectedValueOnce(
+      new Error("This path is not an application StickyDev can open: C:\\Custom\\notes.txt"),
+    );
+    setup();
+
+    render(<CommandsSection note={makeNote()} />);
+
+    await user.click(screen.getByRole("button", { name: "Add command" }));
+    await user.click(screen.getByRole("button", { name: "Installed application" }));
+    await user.click(screen.getByRole("button", { name: "Browse for an application" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This path is not an application StickyDev can open",
+    );
   });
 
   it("requires an application selection before saving", async () => {

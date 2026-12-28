@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 
-#[cfg(any(unix, test))]
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -15,7 +14,6 @@ use crate::models::{CommandRun, EnvVar};
 use crate::state::AppState;
 
 const MAX_APPS: usize = 400;
-#[cfg(any(unix, test))]
 const MAX_ICON_DATA_URL_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -32,7 +30,6 @@ fn cache() -> &'static Mutex<Option<Vec<InstalledApp>>> {
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
-#[cfg(any(unix, test))]
 fn encode_png_icon(bytes: &[u8]) -> String {
     if bytes.is_empty() || bytes.len() > (MAX_ICON_DATA_URL_BYTES * 3) / 4 {
         return String::new();
@@ -132,6 +129,106 @@ pub async fn run_app_command(state: State<'_, AppState>, command_id: i64) -> App
     }
 }
 
+#[tauri::command]
+pub async fn inspect_app(path: String) -> AppResult<InstalledApp> {
+    tauri::async_runtime::spawn_blocking(move || inspect_app_blocking(&path))
+        .await
+        .map_err(|error| {
+            AppError::Validation(format!("Could not inspect the application: {error}"))
+        })?
+}
+
+fn inspect_app_blocking(raw: &str) -> AppResult<InstalledApp> {
+    let trimmed = raw.trim();
+    validate_app_path(trimmed)?;
+    let candidate = Path::new(trimmed);
+    let name = candidate
+        .file_stem()
+        .or_else(|| candidate.file_name())
+        .and_then(|value| value.to_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("Application")
+        .to_owned();
+    let icon = platform_icon(candidate);
+    let path = candidate.to_string_lossy().into_owned();
+    Ok(InstalledApp {
+        id: path.to_ascii_lowercase(),
+        name,
+        path,
+        icon,
+    })
+}
+
+#[cfg(windows)]
+fn platform_icon(path: &Path) -> String {
+    windows_icon(&path.to_string_lossy())
+}
+
+#[cfg(target_os = "macos")]
+fn platform_icon(path: &Path) -> String {
+    if !path.is_dir() {
+        return String::new();
+    }
+    let temp_dir = std::env::temp_dir().join(format!("stickydev-icon-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&temp_dir);
+    let icon = macos_icon(path, &temp_dir, 0);
+    let _ = std::fs::remove_dir_all(&temp_dir);
+    icon
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn platform_icon(path: &Path) -> String {
+    if path.extension().and_then(|value| value.to_str()) != Some("desktop") {
+        return String::new();
+    }
+    parse_desktop_file(path)
+        .and_then(|entry| entry.icon)
+        .map(|icon| linux_icon(&icon))
+        .unwrap_or_default()
+}
+
+#[cfg(windows)]
+fn windows_icon(path: &str) -> String {
+    const SCRIPT: &str = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -AssemblyName System.Drawing
+$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($env:STICKYDEV_ICON_TARGET)
+if ($icon) {
+  $bmp = $icon.ToBitmap()
+  $ms = New-Object IO.MemoryStream
+  $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+  [Convert]::ToBase64String($ms.ToArray())
+  $ms.Dispose(); $bmp.Dispose(); $icon.Dispose()
+}
+"#;
+    let output = Command::new("powershell.exe")
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            SCRIPT,
+        ])
+        .env("STICKYDEV_ICON_TARGET", path)
+        .stdin(Stdio::null())
+        .output();
+    let output = match output {
+        Ok(output) if output.status.success() => output,
+        _ => return String::new(),
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let encoded = text.trim();
+    if encoded.is_empty() {
+        return String::new();
+    }
+    match base64::engine::general_purpose::STANDARD.decode(encoded) {
+        Ok(bytes) => encode_png_icon(&bytes),
+        Err(_) => String::new(),
+    }
+}
+
 fn validate_app_path(path: &str) -> AppResult<()> {
     let trimmed = path.trim();
     if trimmed.is_empty() {
@@ -150,42 +247,88 @@ fn validate_app_path(path: &str) -> AppResult<()> {
             "The application could not be found: {trimmed}"
         )));
     }
-    #[cfg(windows)]
-    {
-        if !candidate.is_file() {
-            return Err(AppError::Validation(format!(
-                "The application path is not a file: {trimmed}"
-            )));
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        if candidate.is_dir()
-            && candidate.extension().and_then(|value| value.to_str()) != Some("app")
-        {
-            return Err(AppError::Validation(format!(
-                "The application path is not an application bundle: {trimmed}"
-            )));
-        }
-        if !candidate.is_dir() && !candidate.is_file() {
-            return Err(AppError::Validation(format!(
-                "The application path is not valid: {trimmed}"
-            )));
-        }
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        if !candidate.is_file() {
-            return Err(AppError::Validation(format!(
-                "The application path is not a file: {trimmed}"
-            )));
-        }
+    if !is_application_target(candidate) {
+        return Err(AppError::Validation(format!(
+            "This path is not an application StickyDev can open: {trimmed}"
+        )));
     }
     Ok(())
 }
 
-#[cfg(windows)]
+fn is_application_target(candidate: &Path) -> bool {
+    let extension = candidate
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    #[cfg(windows)]
+    {
+        candidate.is_file() && matches!(extension.as_str(), "exe" | "lnk" | "bat" | "cmd" | "msc")
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if candidate.is_dir() {
+            return extension == "app";
+        }
+        candidate.is_file() && is_executable(candidate)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        candidate.is_file() && (extension == "desktop" || is_executable(candidate))
+    }
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path)
+        .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
 fn launch_app(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let target = Path::new(path);
+        if target.extension().and_then(|value| value.to_str()) == Some("desktop") {
+            return launch_desktop_entry(target, env_vars);
+        }
+    }
+    if env_vars.is_empty() {
+        return tauri_plugin_opener::open_path(path, None::<&str>).map_err(|error| {
+            AppError::Validation(format!("Could not open the application: {error}"))
+        });
+    }
+    launch_app_with_env(path, env_vars)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn launch_desktop_entry(target: &Path, env_vars: &[EnvVar]) -> AppResult<()> {
+    if let Ok(mut command) = Command::new("gio").args(["launch"]).arg(target).spawn() {
+        let _ = command.wait();
+        return Ok(());
+    }
+    let Some((program, args)) = parse_desktop_file(target).and_then(|entry| entry.exec) else {
+        return Err(AppError::Validation(
+            "Could not open the application entry.".to_owned(),
+        ));
+    };
+    let mut command = Command::new(&program);
+    command.args(&args);
+    for item in env_vars {
+        command.env(&item.key, &item.value);
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| AppError::Validation(format!("Could not open the application: {error}")))
+}
+
+#[cfg(windows)]
+fn launch_app_with_env(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -236,7 +379,7 @@ fn launch_app(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
 }
 
 #[cfg(target_os = "macos")]
-fn launch_app(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
+fn launch_app_with_env(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
     let target = Path::new(path);
     let mut command = if target.is_dir() {
         let mut command = Command::new("open");
@@ -258,35 +401,10 @@ fn launch_app(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn launch_app(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
+fn launch_app_with_env(path: &str, env_vars: &[EnvVar]) -> AppResult<()> {
     let target = Path::new(path);
     if target.extension().and_then(|value| value.to_str()) == Some("desktop") {
-        if let Ok(mut command) = Command::new("gio").args(["launch"]).arg(path).spawn() {
-            let _ = command.wait();
-            return Ok(());
-        }
-        if let Some(entry) = parse_desktop_file(target) {
-            if let Some((program, args)) = entry.exec {
-                let mut command = Command::new(&program);
-                command.args(&args);
-                for item in env_vars {
-                    command.env(&item.key, &item.value);
-                }
-                command
-                    .stdin(Stdio::null())
-                    .stdout(Stdio::null())
-                    .stderr(Stdio::null())
-                    .spawn()
-                    .map(|_| ())
-                    .map_err(|error| {
-                        AppError::Validation(format!("Could not open the application: {error}"))
-                    })?;
-                return Ok(());
-            }
-        }
-        return Err(AppError::Validation(
-            "Could not open the application entry.".to_owned(),
-        ));
+        return launch_desktop_entry(target, env_vars);
     }
     let mut command = Command::new(path);
     for item in env_vars {

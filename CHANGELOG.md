@@ -12,11 +12,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Installed application commands that discover Start Menu shortcuts on Windows, `.app` bundles on macOS, and `.desktop` entries on Linux, store the application path and PNG icon, show the icon in command lists, sticky windows, and dialogs, and launch applications outside StickyDev after confirmation.
 - Application steps inside command groups, including all-application groups with a single Launch button.
 - Application runs in command history with run mode `app`, path, and unavailable exit code.
+- **Browse** in the Installed application tab to pick an application that is not in the discovered list. StickyDev validates the file, derives its name, and stores its icon.
 
 ### Changed
 
 - Schema v11 rebuilds `commands` and `command_runs` for application commands while keeping existing shell commands and fixtures upgrading cleanly.
+- Applications open through the operating system's default open handler, like opening them from the desktop. Environment variables still use the child process launcher so they reach the process.
 - Encrypted backups now include application paths and icons.
+
+### Fixed
+
+- Saving an application command no longer fails with `CHECK constraint failed: shell IN ('powershell', 'cmd', 'wsl', 'bash', 'zsh')` on databases created by a build that stamped schema v11 without rebuilding the command tables. Schema v12 repairs those databases and allows application run history rows.
 
 ## [1.0.0] - 2026-12-22
 
