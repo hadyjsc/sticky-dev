@@ -9,9 +9,11 @@ use crate::shell::normalize_env_vars;
 
 use super::{clean_optional, clean_required};
 
-const COLUMNS: &str = "id, note_id, title, shell, wsl_distro, cwd, command_text, env_vars, sort_order, created_at, updated_at, show_on_sticky";
+const COLUMNS: &str = "id, note_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, app_icon, env_vars, sort_order, created_at, updated_at, show_on_sticky, group_id, group_order";
 
 pub const SHELLS: [&str; 5] = ["powershell", "cmd", "wsl", "bash", "zsh"];
+pub const KINDS: [&str; 2] = ["shell", "app"];
+const MAX_APP_ICON_BYTES: usize = 256 * 1024;
 
 pub(crate) fn decode_env_vars(raw: &str) -> rusqlite::Result<Vec<EnvVar>> {
     serde_json::from_str(raw)
@@ -28,16 +30,31 @@ fn map_command(row: &Row<'_>) -> rusqlite::Result<Command> {
         id: row.get(0)?,
         note_id: row.get(1)?,
         title: row.get(2)?,
-        shell: row.get(3)?,
-        wsl_distro: row.get(4)?,
-        cwd: row.get(5)?,
-        command_text: row.get(6)?,
-        env_vars: decode_env_vars(&row.get::<_, String>(7)?)?,
-        sort_order: row.get(8)?,
-        created_at: row.get(9)?,
-        updated_at: row.get(10)?,
-        show_on_sticky: row.get(11)?,
+        kind: row.get(3)?,
+        shell: row.get(4)?,
+        wsl_distro: row.get(5)?,
+        cwd: row.get(6)?,
+        command_text: row.get(7)?,
+        app_path: row.get(8)?,
+        app_icon: row.get(9)?,
+        env_vars: decode_env_vars(&row.get::<_, String>(10)?)?,
+        sort_order: row.get(11)?,
+        created_at: row.get(12)?,
+        updated_at: row.get(13)?,
+        show_on_sticky: row.get(14)?,
+        group_id: row.get(15)?,
+        group_order: row.get(16)?,
     })
+}
+
+fn validate_kind(kind: &str) -> AppResult<()> {
+    if KINDS.contains(&kind) {
+        Ok(())
+    } else {
+        Err(AppError::Validation(format!(
+            "Unsupported command kind: {kind}"
+        )))
+    }
 }
 
 fn validate_shell(shell: &str) -> AppResult<()> {
@@ -46,6 +63,31 @@ fn validate_shell(shell: &str) -> AppResult<()> {
     } else {
         Err(AppError::Validation(format!("Unsupported shell: {shell}")))
     }
+}
+
+fn clean_app_path(app_path: &str) -> AppResult<String> {
+    let path = clean_required("Application path", app_path, 1000)?;
+    if path.contains('\0') {
+        return Err(AppError::Validation(
+            "Application path cannot contain a null character.".to_owned(),
+        ));
+    }
+    Ok(path)
+}
+
+fn clean_app_icon(app_icon: &str) -> AppResult<String> {
+    let icon = app_icon.trim();
+    if icon.len() > MAX_APP_ICON_BYTES {
+        return Err(AppError::Validation(
+            "Application icon is too large.".to_owned(),
+        ));
+    }
+    if !icon.is_empty() && !icon.starts_with("data:image/png;base64,") {
+        return Err(AppError::Validation(
+            "Application icon must be a PNG data URL.".to_owned(),
+        ));
+    }
+    Ok(icon.to_owned())
 }
 
 fn clean_title(title: &str) -> AppResult<String> {
@@ -101,6 +143,70 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Command> {
         .ok_or_else(|| AppError::NotFound("Command not found.".to_owned()))
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct CommandFields<'a> {
+    pub title: &'a str,
+    pub kind: &'a str,
+    pub shell: &'a str,
+    pub wsl_distro: &'a str,
+    pub cwd: &'a str,
+    pub command_text: &'a str,
+    pub app_path: &'a str,
+    pub app_icon: &'a str,
+    pub env_vars: &'a [EnvVar],
+}
+
+struct CleanCommand {
+    title: String,
+    kind: String,
+    shell: String,
+    wsl_distro: String,
+    cwd: String,
+    command_text: String,
+    app_path: String,
+    app_icon: String,
+    env_vars: Vec<EnvVar>,
+}
+
+fn clean_fields(fields: &CommandFields<'_>) -> AppResult<CleanCommand> {
+    let title = clean_title(fields.title)?;
+    let kind = fields.kind.trim();
+    validate_kind(kind)?;
+    let env_vars = normalize_env_vars(fields.env_vars)?;
+    if kind == "app" {
+        let app_path = clean_app_path(fields.app_path)?;
+        let app_icon = clean_app_icon(fields.app_icon)?;
+        return Ok(CleanCommand {
+            title,
+            kind: "app".to_owned(),
+            shell: String::new(),
+            wsl_distro: String::new(),
+            cwd: String::new(),
+            command_text: app_path.clone(),
+            app_path,
+            app_icon,
+            env_vars,
+        });
+    }
+    let shell = fields.shell.trim();
+    validate_shell(shell)?;
+    let wsl_distro = clean_wsl_distro(shell, fields.wsl_distro)?;
+    let cwd = clean_cwd(fields.cwd)?;
+    let command_text = clean_command_text(fields.command_text)?;
+    Ok(CleanCommand {
+        title,
+        kind: "shell".to_owned(),
+        shell: shell.to_owned(),
+        wsl_distro,
+        cwd,
+        command_text,
+        app_path: String::new(),
+        app_icon: String::new(),
+        env_vars,
+    })
+}
+
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn create(
     conn: &Connection,
@@ -112,6 +218,28 @@ pub fn create(
     command_text: &str,
     env_vars: &[EnvVar],
 ) -> AppResult<Command> {
+    create_with_fields(
+        conn,
+        note_id,
+        &CommandFields {
+            title,
+            kind: "shell",
+            shell,
+            wsl_distro,
+            cwd,
+            command_text,
+            app_path: "",
+            app_icon: "",
+            env_vars,
+        },
+    )
+}
+
+pub fn create_with_fields(
+    conn: &Connection,
+    note_id: i64,
+    fields: &CommandFields<'_>,
+) -> AppResult<Command> {
     let exists: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL)",
         [note_id],
@@ -120,14 +248,8 @@ pub fn create(
     if !exists {
         return Err(AppError::Validation("Note no longer exists.".to_owned()));
     }
-    let title = clean_title(title)?;
-    let shell = shell.trim();
-    validate_shell(shell)?;
-    let wsl_distro = clean_wsl_distro(shell, wsl_distro)?;
-    let cwd = clean_cwd(cwd)?;
-    let command_text = clean_command_text(command_text)?;
-    let env_vars = normalize_env_vars(env_vars)?;
-    let env_json = encode_env_vars(&env_vars)?;
+    let clean = clean_fields(fields)?;
+    let env_json = encode_env_vars(&clean.env_vars)?;
     let sort_order: i64 = conn.query_row(
         "SELECT COALESCE(MAX(sort_order) + 1, 0) FROM commands WHERE note_id = ?1",
         [note_id],
@@ -135,15 +257,18 @@ pub fn create(
     )?;
     conn.execute(
         "INSERT INTO commands
-           (note_id, title, shell, wsl_distro, cwd, command_text, env_vars, sort_order)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+           (note_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, app_icon, env_vars, sort_order)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             note_id,
-            title,
-            shell,
-            wsl_distro,
-            cwd,
-            command_text,
+            clean.title,
+            clean.kind,
+            clean.shell,
+            clean.wsl_distro,
+            clean.cwd,
+            clean.command_text,
+            clean.app_path,
+            clean.app_icon,
             env_json,
             sort_order
         ],
@@ -151,6 +276,7 @@ pub fn create(
     get(conn, conn.last_insert_rowid())
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn update(
     conn: &Connection,
@@ -164,49 +290,46 @@ pub fn update(
     show_on_sticky: Option<bool>,
 ) -> AppResult<Command> {
     let current = get(conn, id)?;
-    let title = match title {
-        Some(value) => clean_title(value)?,
-        None => current.title,
+    let env_vars = env_vars.map(|values| values.to_vec());
+    let fields = CommandFields {
+        title: title.unwrap_or(&current.title),
+        kind: &current.kind,
+        shell: shell.unwrap_or(&current.shell),
+        wsl_distro: wsl_distro.unwrap_or(&current.wsl_distro),
+        cwd: cwd.unwrap_or(&current.cwd),
+        command_text: command_text.unwrap_or(&current.command_text),
+        app_path: &current.app_path,
+        app_icon: &current.app_icon,
+        env_vars: env_vars.as_deref().unwrap_or(&current.env_vars),
     };
-    let shell = match shell {
-        Some(value) => {
-            let trimmed = value.trim();
-            validate_shell(trimmed)?;
-            trimmed.to_owned()
-        }
-        None => current.shell,
-    };
-    let wsl_distro = match wsl_distro {
-        Some(value) => clean_wsl_distro(&shell, value)?,
-        None if shell == "wsl" => clean_required("WSL distribution", &current.wsl_distro, 120)?,
-        None => String::new(),
-    };
-    let cwd = match cwd {
-        Some(value) => clean_cwd(value)?,
-        None => current.cwd,
-    };
-    let command_text = match command_text {
-        Some(value) => clean_command_text(value)?,
-        None => current.command_text,
-    };
-    let env_vars = match env_vars {
-        Some(values) => normalize_env_vars(values)?,
-        None => current.env_vars,
-    };
-    let env_json = encode_env_vars(&env_vars)?;
+    update_with_fields(conn, id, &fields, show_on_sticky)
+}
+
+pub fn update_with_fields(
+    conn: &Connection,
+    id: i64,
+    fields: &CommandFields<'_>,
+    show_on_sticky: Option<bool>,
+) -> AppResult<Command> {
+    let current = get(conn, id)?;
+    let clean = clean_fields(fields)?;
+    let env_json = encode_env_vars(&clean.env_vars)?;
     let show_on_sticky = show_on_sticky.unwrap_or(current.show_on_sticky);
     conn.execute(
         "UPDATE commands
-         SET title = ?1, shell = ?2, wsl_distro = ?3, cwd = ?4, command_text = ?5,
-             env_vars = ?6, show_on_sticky = ?7,
+         SET title = ?1, kind = ?2, shell = ?3, wsl_distro = ?4, cwd = ?5, command_text = ?6,
+             app_path = ?7, app_icon = ?8, env_vars = ?9, show_on_sticky = ?10,
              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE id = ?8",
+         WHERE id = ?11",
         params![
-            title,
-            shell,
-            wsl_distro,
-            cwd,
-            command_text,
+            clean.title,
+            clean.kind,
+            clean.shell,
+            clean.wsl_distro,
+            clean.cwd,
+            clean.command_text,
+            clean.app_path,
+            clean.app_icon,
             env_json,
             show_on_sticky,
             id
@@ -480,6 +603,114 @@ mod tests {
 
         delete(&conn, created.id).expect("delete");
         assert!(get(&conn, created.id).is_err());
+    }
+
+    #[test]
+    fn app_commands_validate_path_and_icon_and_clear_shell_fields() {
+        let conn = open_in_memory().expect("in-memory database");
+        let project = projects::create(&conn, "Core API", "amber").expect("project");
+        let note = notes::create(&conn, project.id).expect("note");
+        let icon = "data:image/png;base64,iVBORw0KGgo=";
+
+        let app = create_with_fields(
+            &conn,
+            note.id,
+            &CommandFields {
+                title: "Visual Studio Code",
+                kind: "app",
+                shell: "powershell",
+                wsl_distro: "Ubuntu",
+                cwd: "C:\\dev",
+                command_text: "ignored",
+                app_path: "  C:\\Program Files\\Microsoft VS Code\\Code.exe  ",
+                app_icon: icon,
+                env_vars: &[],
+            },
+        )
+        .expect("app command");
+        assert_eq!(app.kind, "app");
+        assert_eq!(
+            app.app_path,
+            "C:\\Program Files\\Microsoft VS Code\\Code.exe"
+        );
+        assert_eq!(app.app_icon, icon);
+        assert_eq!(
+            app.command_text,
+            "C:\\Program Files\\Microsoft VS Code\\Code.exe"
+        );
+        assert_eq!(app.shell, "");
+        assert_eq!(app.wsl_distro, "");
+        assert_eq!(app.cwd, "");
+
+        let edited = update_with_fields(
+            &conn,
+            app.id,
+            &CommandFields {
+                title: "Code",
+                kind: "app",
+                shell: "",
+                wsl_distro: "",
+                cwd: "",
+                command_text: "",
+                app_path: "/Applications/Visual Studio Code.app",
+                app_icon: "",
+                env_vars: &[],
+            },
+            Some(false),
+        )
+        .expect("edit app");
+        assert_eq!(edited.app_path, "/Applications/Visual Studio Code.app");
+        assert_eq!(edited.app_icon, "");
+        assert!(!edited.show_on_sticky);
+
+        assert!(create_with_fields(
+            &conn,
+            note.id,
+            &CommandFields {
+                title: "Bad",
+                kind: "app",
+                shell: "",
+                wsl_distro: "",
+                cwd: "",
+                command_text: "",
+                app_path: "   ",
+                app_icon: "",
+                env_vars: &[],
+            }
+        )
+        .is_err());
+        assert!(create_with_fields(
+            &conn,
+            note.id,
+            &CommandFields {
+                title: "Bad icon",
+                kind: "app",
+                shell: "",
+                wsl_distro: "",
+                cwd: "",
+                command_text: "",
+                app_path: "C:\\app.exe",
+                app_icon: "data:image/svg+xml;base64,abc",
+                env_vars: &[],
+            }
+        )
+        .is_err());
+        assert!(create_with_fields(
+            &conn,
+            note.id,
+            &CommandFields {
+                title: "Bad kind",
+                kind: "shortcut",
+                shell: "powershell",
+                wsl_distro: "",
+                cwd: "C:\\dev",
+                command_text: "npm test",
+                app_path: "",
+                app_icon: "",
+                env_vars: &[],
+            }
+        )
+        .is_err());
     }
 
     #[test]

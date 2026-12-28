@@ -1,15 +1,16 @@
 use std::collections::HashSet;
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-use crate::db::{notes, sticky_windows};
+use crate::db::{notes, shell_commands, sticky_windows};
 use crate::error::{AppError, AppResult};
 use crate::models::StickyWindowState;
 use crate::state::AppState;
 
 pub const STICKY_LABEL_PREFIX: &str = "sticky-";
 const MAIN_LABEL: &str = "main";
+const STICKY_RUN_EVENT: &str = "sticky-run-command";
 const MAIN_TITLE: &str = "StickyDev";
 const MAIN_WIDTH: f64 = 1280.0;
 const MAIN_HEIGHT: f64 = 800.0;
@@ -76,6 +77,13 @@ fn note_window_title(title: &str) -> String {
 fn require_sticky_slot(window: &WebviewWindow) -> AppResult<(i64, i64)> {
     parse_sticky_label(window.label())
         .ok_or_else(|| AppError::Validation("This window is not a floating note.".to_owned()))
+}
+
+fn first_open_sticky_slot<F>(mut is_open: F) -> Option<i64>
+where
+    F: FnMut(i64) -> bool,
+{
+    (1..=sticky_windows::MAX_SLOT).find(|slot| is_open(*slot))
 }
 
 fn clamp_state(
@@ -173,6 +181,17 @@ pub async fn open_sticky_note(
         let conn = state.conn()?;
         notes::get(&conn, note_id)?
     };
+    let existing = first_open_sticky_slot(|slot| {
+        app.get_webview_window(&sticky_label(note_id, slot))
+            .is_some()
+    })
+    .and_then(|slot| app.get_webview_window(&sticky_label(note_id, slot)));
+    if let Some(existing) = existing {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_focus();
+        return Ok(());
+    }
     let mut slot = 1;
     while slot <= sticky_windows::MAX_SLOT
         && app
@@ -328,9 +347,53 @@ pub async fn open_main_window(app: AppHandle, window: WebviewWindow) -> AppResul
 }
 
 #[tauri::command]
+pub async fn run_command_in_main(
+    app: AppHandle,
+    window: WebviewWindow,
+    command_id: i64,
+) -> AppResult<()> {
+    let (note_id, _) = require_sticky_slot(&window)?;
+    {
+        let state = app.state::<AppState>();
+        let conn = state.conn()?;
+        let command = shell_commands::get(&conn, command_id)?;
+        if command.note_id != note_id {
+            return Err(AppError::Validation(
+                "This command does not belong to this note.".to_owned(),
+            ));
+        }
+    }
+    show_or_create_main(&app).await?;
+    app.state::<AppState>()
+        .push_pending_command_run(command_id)?;
+    let _ = app.emit_to(MAIN_LABEL, STICKY_RUN_EVENT, command_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn take_pending_command_runs(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> AppResult<Vec<i64>> {
+    if window.label() != MAIN_LABEL {
+        return Err(AppError::Validation(
+            "Only the main window can read pending command runs.".to_owned(),
+        ));
+    }
+    state.take_pending_command_runs()
+}
+
+#[tauri::command]
 pub async fn dock_sticky_window(app: AppHandle, window: WebviewWindow) -> AppResult<()> {
     require_sticky_slot(&window)?;
     show_or_create_main(&app).await?;
+    window.destroy()?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn close_sticky_window(window: WebviewWindow) -> AppResult<()> {
+    require_sticky_slot(&window)?;
     window.destroy()?;
     Ok(())
 }
@@ -391,6 +454,16 @@ mod tests {
             note_window_title(&long).chars().count(),
             "StickyDev: ".len() + MAX_TITLE_CHARS
         );
+    }
+
+    #[test]
+    fn first_open_sticky_slot_picks_the_lowest_open_slot() {
+        assert_eq!(first_open_sticky_slot(|slot| slot == 3), Some(3));
+        assert_eq!(
+            first_open_sticky_slot(|slot| slot == 2 || slot == 4),
+            Some(2)
+        );
+        assert_eq!(first_open_sticky_slot(|_| false), None);
     }
 
     #[test]

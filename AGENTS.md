@@ -21,14 +21,14 @@ StickyDev is a local-first desktop sticky-notes and project manager for develope
 - Frontend: React 19, TypeScript 7, Vite 8, Tailwind CSS 4, TipTap 3, xterm.js, Shiki, pdf.js, Vitest, and Testing Library.
 - Backend: Rust, Tauri 2, SQLite through rusqlite with bundled SQLite, portable-pty, Argon2id, and ChaCha20-Poly1305.
 - Targets: Windows 10/11, macOS, and Linux. Shell choices follow the host platform.
-- Current release line: `1.0.0`, schema version `9`, backup format version `1`.
+- Current release line: `1.0.0`, schema version `11`, backup format version `1`.
 - App identifier: `dev.stickydev.desktop`.
 
 ## Non-negotiable guardrails
 
 - Never stage, commit, print, or copy secrets. The repo-root `~/` folder contains local signing material (`~/.tauri/stickydev.key` and `.pub`), is ignored by git, and must stay untracked.
 - Never commit `src-tauri/tauri.release.conf.json`, certificate files, updater private keys, passphrases, or `TAURI_SIGNING_PRIVATE_KEY` values.
-- Preserve the checked-in updater `pubkey` in `src-tauri/tauri.conf.json` when editing the file. The base config keeps an updater public key with empty `endpoints`, so normal builds report updates as not configured.
+- Preserve the checked-in updater `pubkey` and GitHub releases endpoint in `src-tauri/tauri.conf.json` when editing the file. The pubkey matches the local signing key kept outside the repository at `C:\Users\Avows\Documents\HES\key\stickydev.key` (minisign key ID `694F0174BFFB2B18`); never copy that private key into the repo or print its contents. `src-tauri/tauri.dev.conf.json` sets `plugins.updater.endpoints` to an empty list so dev runs report updates as not configured.
 - Do not publish internal planning, audit, localization, or design-notes documents. `docs/` intentionally contains only `RELEASE_NOTES_TEMPLATE.md`, which `scripts/release-notes.mjs` requires.
 - Keep the five version locations synchronized through `npm run bump:version <version>`: `package.json`, root entries in `package-lock.json`, `src-tauri/Cargo.toml`, the `stickydev` package in `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`. The script does not edit `CHANGELOG.md` or create commits and tags.
 - Ask the user before terminating or closing a StickyDev process they may have running, and before actions with shared or irreversible impact. Local edits and tests are fine.
@@ -43,23 +43,24 @@ StickyDev is a local-first desktop sticky-notes and project manager for develope
 | Workspace state and IPC bindings | `src/state/workspace.tsx`, `src/lib/api.ts`, `src/types.ts` |
 | Note detail and rich text | `src/components/NoteDetail.tsx`, `NoteContentSection.tsx`, `RichTextToolbar.tsx`, `src/lib/noteContent.ts` |
 | Note item sections and sticky toggles | `src/components/TodoSection.tsx`, `CodeSection.tsx`, `AttachmentsSection.tsx`, `CommandsSection.tsx`, `StickyVisibilityToggle.tsx` |
-| Sticky windows | `src-tauri/src/sticky.rs`, `src-tauri/src/db/sticky_windows.rs`, `src/components/StickyApp.tsx`, `src-tauri/capabilities/sticky.json` |
+| Command groups | `src-tauri/src/db/command_groups.rs`, `src-tauri/migrations/0010_command_groups.sql`, `src/components/RunCommandGroupDialog.tsx`, `src/lib/commandSequence.ts` |
+| Application commands | `src-tauri/src/apps.rs`, `src-tauri/migrations/0011_app_commands.sql`, `src/lib/commands.ts` |
+| Sticky windows | `src-tauri/src/sticky.rs`, `src-tauri/src/db/sticky_windows.rs`, `src/components/StickyApp.tsx`, `src/components/CommandRunBridge.tsx`, `src-tauri/capabilities/sticky.json` |
 | Tray, quick capture, shortcut | `src-tauri/src/tray.rs`, `quick_capture.rs`, `shortcuts.rs`, `src/components/QuickCaptureApp.tsx`, `src-tauri/capabilities/quick-capture.json` |
-| Schema and migrations | `src-tauri/migrations/0001` through `0009`, `src-tauri/src/db/mod.rs`, `src-tauri/tests/fixtures/v1.db` through `v8.db` |
+| Schema and migrations | `src-tauri/migrations/0001` through `0011`, `src-tauri/src/db/mod.rs`, `src-tauri/tests/fixtures/v1.db` through `v8.db` |
 | Database queries and models | `src-tauri/src/db/*.rs`, `src-tauri/src/models.rs` |
 | Backups and encryption | `src-tauri/src/backup.rs`, `src-tauri/src/encryption.rs`, `src/components/DataMenu.tsx`, `PassphraseDialog.tsx` |
 | Shells, WSL, terminal, run history | `src-tauri/src/shell/`, `src-tauri/src/terminal/`, `src/state/terminal.tsx`, `src/components/TerminalDock.tsx`, `RunCommandDialog.tsx` |
 | Settings | `src-tauri/src/settings.rs`, `src/components/SettingsDialog.tsx` |
 | Updates and release tooling | `src-tauri/src/update.rs`, `src/state/updater.ts`, `UpdateDialog.tsx`, `scripts/bump-version.mjs`, `release-config.mjs`, `release-notes.mjs`, `verify-windows-signatures.ps1` |
 | Themes and accessibility | `src/state/theme.tsx`, `src/styles/tokens.css`, `src/styles/index.css`, `src/styles/contrast.test.ts`, `src/lib/menuKeyboard.ts`, `src/lib/highlight.ts` |
-| CI | `.github/workflows/ci.yml` |
 | End-to-end harness | `scripts/e2e.mjs` |
 
 ## Commands
 
 ```bash
 npm install
-npm run tauri dev
+npm run tauri:dev
 
 # Verification
 npm run format
@@ -75,6 +76,7 @@ npm run tauri build -- --no-bundle
 npm run test:e2e
 ```
 
+- `npm run tauri:dev` merges `src-tauri/tauri.dev.conf.json`, which overrides the identifier to `dev.stickydev.desktop.dev`, so dev runs use separate app data and WebView2 folders from an installed release build. Release builds keep `dev.stickydev.desktop`.
 - `npm run format` is a Prettier check. Use `npm run format:fix` or `npx prettier --write <paths>` to rewrite files.
 - `npm test` runs Vitest once. Run focused files with `npx vitest run src/components/NoteContentSection.test.tsx`.
 - `scripts/e2e.mjs` drives the release executable through WebView2 DevTools. It temporarily moves aside `%APPDATA%\dev.stickydev.desktop` and `%LOCALAPPDATA%\dev.stickydev.desktop`, so close any running StickyDev window first and ask before stopping processes. Set `STICKYDEV_E2E_EXE` to test another executable path.
@@ -86,8 +88,8 @@ npm run test:e2e
 - `src/state/workspace.tsx` owns workspace collections, optimistic patches, debounced autosave queues, cross-window sync events, and rollback on save failure. Keep UI-only state local and persisted model state in Rust.
 - SQLite lives at `<app data dir>/stickydev.db`; copied attachments live in `attachments/`, snapshots in `backups/`, and settings in `settings.json`.
 - Schema migrations in `src-tauri/src/db/mod.rs` run in single transactions after a `VACUUM INTO` snapshot. Migrations are forward-only, perform integrity and foreign-key checks, restore the snapshot on failure, and refuse a database whose `user_version` is newer than the app.
-- Schema v9 adds `show_on_sticky` (default 1) to `todos`, `code_blocks`, `attachments`, and `commands`. Fixtures cover v1 through v8 and must keep upgrading cleanly to the latest schema.
-- Sticky windows are separate Tauri windows that read the same workspace data, filter each item by `showOnSticky`, omit section headings, and sync edits live with the main window.
+- Schema v10 adds `command_groups` for named per-note groups and adds `group_id` and `group_order` to `commands` for ordered steps. Schema v11 rebuilds `commands` and `command_runs` so shell checks apply only to `kind = 'shell'` rows and adds `app_path` and `app_icon` for application commands. Old fixtures upgrade with zero groups, ungrouped shell commands, and empty application fields. Fixtures cover v1 through v8 and must keep upgrading cleanly to the latest schema.
+- Sticky windows are separate Tauri windows that read the same workspace data, filter each item by `showOnSticky`, omit section headings, and sync edits live with the main window through `workspace-changed` refreshes. `open_sticky_note` focuses an existing sticky window for the note instead of creating another slot. Note and project deletion broadcast a note change and close related sticky windows; `close_sticky_window` lets a sticky window close itself if its note disappears from the refreshed workspace. Visible command rows include an icon-only Run button that calls `run_command_in_main`; Rust validates sticky-note ownership, opens or focuses main, queues the command ID in `AppState`, and emits `sticky-run-command`. `CommandRunBridge` inside `TerminalProvider` drains pending IDs and either runs trusted commands in the terminal dock or shows `RunCommandDialog` for untrusted notes.
 
 ### Adding a schema or backup change
 
@@ -104,11 +106,14 @@ npm run test:e2e
 - Key derivation is Argon2id with 64 MiB memory, 3 iterations, and 1 lane. Passphrases must be at least 8 characters and at most 1024 bytes, are never stored or logged, and cannot be recovered.
 - Import accepts `.stn`, `.sdev`, and `.json`, detects encrypted contents with `backup_is_encrypted`, decrypts and validates in memory, shows a summary, writes a `pre-import` snapshot, and replaces the whole workspace only after confirmation.
 - Plain `.json` and `.sdev` backups remain supported for import only. Test-only helpers may create plain fixtures for legacy import tests.
+- Backup payloads include `commandGroups`, `commands.groupId` / `groupOrder`, `commands.kind` / `appPath` / `appIcon`, and `commandRuns.kind` / `appPath`. Older backups without those fields import with an empty group list, ungrouped shell commands, and empty application fields. Validation checks group IDs, note ownership, titles, timestamps, step order references, command kinds, app paths, and PNG icon data URLs.
 
 ### Command execution and security
 
-- Saved commands never run automatically. Every run requires an explicit click, and the first run in an untrusted note opens a confirmation dialog showing shell, folder, command text, and environment variables.
+- Saved commands never run automatically. Every run requires an explicit click, including the icon-only Run button on floating sticky command rows. That handoff preserves the untrusted-note confirmation dialog in the main window before `start_terminal` runs. The first run in an untrusted note opens a confirmation dialog showing shell, folder, command text, and environment variables.
+- Command groups run in sequence only after an explicit click. On untrusted notes the confirmation dialog lists every step in order, and per-note trust skips later group dialogs. Steps run through `runSequence` so the next step starts only after the previous terminal tab, new window, or application launch finishes. A failed step stops later steps, leaves already-opened terminals or windows running, and reports the failed step and reason. Group cards default expanded and include a header chevron to collapse or expand their steps and add-command control while keeping header actions available. All-application groups show a single Launch button.
 - Command text is passed as one argument to the selected shell; environment variables travel through the child process environment, never concatenated into command text. `STICKYDEV_COMMAND` and `WSLENV` are reserved names.
+- Application commands use `kind = 'app'`, store a validated existing path in `app_path` (and mirror it in `command_text`), keep shell fields empty, and may store a PNG data URL in `app_icon` (max 256 KiB). `list_installed_apps` discovers Start Menu shortcuts on Windows, `.app` bundles on macOS, and `.desktop` entries on Linux, caches results in memory, and rescans when `refresh` is true. `run_app_command` launches outside the terminal, records a run with mode `app` and status `launched`, and validates the path again. Shell launch paths reject application commands.
 - Keep Tauri capabilities minimal: main has native open/save dialogs and events, sticky has events and window drag, quick capture has events only. Do not add filesystem, shell, or updater permissions to the frontend.
 - External links allow only `http`, `https`, and `mailto`. Attachment opening and data-folder opening are restricted to known saved paths and the app data folder.
 - Keep the strict CSP in `src-tauri/tauri.conf.json`, disable raw HTML in markdown, and keep note content display sanitized.
@@ -121,6 +126,7 @@ npm run test:e2e
 - Icon-only toolbar controls must keep accessible `aria-label` and `title` text. Use Material Symbols icons and set `FILL` variation when a stateful icon (pins, task checkboxes) changes between outlined and filled.
 - Follow `design/stickydev_design_system.md`: Modern Technical Minimalism, 4px/8px rhythm, tonal surfaces, hover and focus transitions only, and tokens from `src/styles/tokens.css`. Light theme palettes are Amber, Sage, Cobalt, Rose, Violet, and Slate; dark and high contrast keep their own palettes.
 - Note detail groups Todos, Code, Files, and Commands into tabs with counts and roving arrow-key focus. Sticky visibility is controlled by per-item eye buttons in each section and persisted as `showOnSticky`.
+- Closing a terminal tab checks `terminal_is_running` first. Running or starting tabs open a confirmation dialog showing the command and folder; confirming stops the process before removing the tab, and canceling or a stop failure keeps the tab open.
 
 ## Testing expectations
 
@@ -145,9 +151,9 @@ npm run test:e2e
 3. Update `README.md` for user-visible changes and keep `AGENTS.md` accurate for maintainers.
 4. Run the full verification list above, including the Tauri executable build and Windows E2E.
 5. Commit the release changes and tag the commit as `v<version>`. Push only when the user asks.
-6. For bundles, set `TAURI_SIGNING_PRIVATE_KEY` and optional password. Base builds need a signing key because `createUpdaterArtifacts` is enabled, even with empty endpoints. Build Windows installers with `npm run tauri build`; local signed-release overrides use `node scripts/release-config.mjs --out src-tauri/tauri.release.conf.json --repository owner/repo` and pass `--config src-tauri/tauri.release.conf.json`. Generated release override configs stay ignored.
-7. Verify Authenticode signatures with `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify-windows-signatures.ps1`, then generate release notes, checksums, and `latest.json` with `GITHUB_REPOSITORY=owner/repo npm run release:notes`.
-8. CI `.github/workflows/ci.yml` runs `verify` on Windows, Ubuntu, and macOS; Windows `e2e`; unsigned Unix bundles on pushes; and signed Windows bundles on pushes with release creation for matching `v*` tags. Required repository secrets and variables are listed in `README.md`: `WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD`, `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and `STICKYDEV_UPDATER_PUBKEY`.
+6. For bundles, set `TAURI_SIGNING_PRIVATE_KEY` to the path of the local key outside the repo (`C:\Users\Avows\Documents\HES\key\stickydev.key`) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when set. Base builds need a signing key because `createUpdaterArtifacts` is enabled. Build Windows MSI and NSIS installers with `npm run tauri build`. `src-tauri/tauri.conf.json` already embeds the matching updater pubkey and the GitHub releases endpoint, so no release override config is needed unless custom endpoints or Authenticode signing are required; generated override configs stay ignored.
+7. Verify optional Authenticode signatures with `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify-windows-signatures.ps1`, then run `npm run release:notes` to write `release-notes.md`, `SHA256SUMS.txt`, and `latest.json` to `src-tauri/target/release/bundle/`. The script reads the repository from the updater endpoint and prints the assets to upload.
+8. Publish manually on GitHub: create or edit the release for tag `v<version>`, mark it as Latest, upload `latest.json` plus the NSIS setup exe and MSI installer with the filenames the manifest references, and paste `release-notes.md` into the release description. The repository has no CI workflow.
 
 ## Known limitations and open verification gaps
 
@@ -159,8 +165,8 @@ Keep these honest when updating docs or release notes:
 - Only projects and notes enter Recently deleted; todos, code snippets, attachments, and commands delete immediately after confirmation.
 - Forward migrations only. Downgrades require a matching backup or pre-migration snapshot.
 - New-window command runs are detached and have no Stop, Restart, or exit code. Environment variable values are stored in plain text.
-- macOS and Linux builds, Unix shells, Unix new-window launchers, and desktop integration have not been run in this environment; they are covered by unit tests and the CI matrix only once a remote exists.
-- The repository has no configured remote, so GitHub Actions, signed installers, hosted `latest.json`, tagged releases, and live self-updates have not been exercised end to end with production secrets.
+- macOS and Linux builds, Unix shells, Unix new-window launchers, and desktop integration have not been run in this environment; they are covered by unit tests only.
+- The updater is configured for GitHub releases at `hadyjsc/sticky-dev`, but no release has been built with this endpoint and matching signing key yet. Existing 1.0.0 installs and builds on the release page have no `latest.json`, signatures, or endpoint, so they need one manual install before in-app updates work. Authenticode signing, installer flows, and live self-updates have not been exercised end to end with production certificates.
 - Installer clean-install, upgrade, and uninstall checks were last run for 0.2.0 on a development machine, not a clean VM, and were not repeated for 1.0.0.
 - E2E is Windows-only and cannot automate native file pickers, tray menu, global shortcut, multi-slot sticky resizing, installer flows, or signed update handoff. There is no frontend lint step beyond Prettier and `tsc --noEmit`.
 - Accessibility checks are automated at the token, theme, component, and keyboard level only. No screen reader or manual OS high-contrast, forced-colors, or reduced-motion pass has been recorded.

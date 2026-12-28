@@ -5,6 +5,19 @@ All notable changes to StickyDev are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Installed application commands that discover Start Menu shortcuts on Windows, `.app` bundles on macOS, and `.desktop` entries on Linux, store the application path and PNG icon, show the icon in command lists, sticky windows, and dialogs, and launch applications outside StickyDev after confirmation.
+- Application steps inside command groups, including all-application groups with a single Launch button.
+- Application runs in command history with run mode `app`, path, and unavailable exit code.
+
+### Changed
+
+- Schema v11 rebuilds `commands` and `command_runs` for application commands while keeping existing shell commands and fixtures upgrading cleanly.
+- Encrypted backups now include application paths and icons.
+
 ## [1.0.0] - 2026-12-22
 
 First public release of StickyDev.

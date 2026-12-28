@@ -194,7 +194,9 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
   }, [handleExit, handleOutput]);
 
   useEffect(() => {
-    const validCommandIds = new Set(commands.map((command) => command.id));
+    const validCommandIds = new Set(
+      commands.filter((command) => command.kind !== "app").map((command) => command.id),
+    );
     if (tabsRef.current.every((tab) => validCommandIds.has(tab.commandId))) {
       return;
     }
@@ -253,6 +255,9 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
 
   const runCommandInTab = useCallback(
     async (command: Command) => {
+      if (command.kind === "app") {
+        throw new Error("Application commands cannot run in a terminal tab.");
+      }
       const stamp = nextSessionStamp();
       const tabId = `tab-${stamp}`;
       const sessionId = `sess-${stamp}`;
@@ -263,7 +268,7 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         noteId: command.noteId,
         label: commandTabLabel(command),
         cwd: command.cwd,
-        shell: command.shell,
+        shell: command.shell as ShellKind,
         commandText: command.commandText,
         status: "starting",
         exitCode: null,
@@ -274,6 +279,10 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       setCollapsed(false);
       try {
         await api.startTerminal(sessionId, command.id, INITIAL_COLS, INITIAL_ROWS);
+        if (!tabsRef.current.some((item) => item.id === tabId && item.sessionId === sessionId)) {
+          await api.stopTerminal(sessionId).catch(() => undefined);
+          return;
+        }
         updateTabs((previous) =>
           previous.map((item) =>
             item.id === tabId && item.sessionId === sessionId && item.status === "starting"
@@ -333,14 +342,15 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       const sessionId = `sess-${stamp}`;
       const oldSessionId = tab.sessionId;
       const latest = commandsRef.current.find((command) => command.id === tab.commandId);
-      const nextFields = latest
-        ? {
-            label: commandTabLabel(latest),
-            cwd: latest.cwd,
-            shell: latest.shell,
-            commandText: latest.commandText,
-          }
-        : { label: tab.label, cwd: tab.cwd, shell: tab.shell, commandText: tab.commandText };
+      const nextFields =
+        latest && latest.kind !== "app"
+          ? {
+              label: commandTabLabel(latest),
+              cwd: latest.cwd,
+              shell: latest.shell as ShellKind,
+              commandText: latest.commandText,
+            }
+          : { label: tab.label, cwd: tab.cwd, shell: tab.shell, commandText: tab.commandText };
       pendingOutputRef.current.delete(tabId);
       updateTabs((previous) =>
         previous.map((item) =>
@@ -360,6 +370,10 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         sink?.fit();
         const size = sink?.size() ?? { cols: INITIAL_COLS, rows: INITIAL_ROWS };
         await api.startTerminal(sessionId, tab.commandId, size.cols, size.rows);
+        if (!tabsRef.current.some((item) => item.id === tabId && item.sessionId === sessionId)) {
+          await api.stopTerminal(sessionId).catch(() => undefined);
+          return;
+        }
         updateTabs((previous) =>
           previous.map((item) =>
             item.id === tabId && item.sessionId === sessionId && item.status === "starting"
@@ -392,8 +406,9 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
       if (!tab) {
         return;
       }
-      const remaining = tabsRef.current.filter((item) => item.id !== tabId);
+      await api.stopTerminal(tab.sessionId);
       pendingOutputRef.current.delete(tabId);
+      const remaining = tabsRef.current.filter((item) => item.id !== tabId);
       updateTabs(() => remaining);
       setActiveTabId((current) => {
         if (current !== tabId) {
@@ -401,11 +416,6 @@ export function TerminalProvider({ children }: { children: ReactNode }) {
         }
         return remaining[remaining.length - 1]?.id ?? null;
       });
-      try {
-        await api.stopTerminal(tab.sessionId);
-      } catch (error) {
-        showNotice(errorMessage(error), 4200);
-      }
     },
     [updateTabs],
   );

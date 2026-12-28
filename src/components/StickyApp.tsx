@@ -22,7 +22,8 @@ import { noteContentDisplayHtml } from "../lib/noteContent";
 import { isModKey, SHORTCUTS } from "../lib/shortcuts";
 import { stripMarkdown, titleOrFallback } from "../lib/text";
 import { useWorkspace } from "../state/workspace";
-import { CODE_LANGUAGES, SHELL_CHIPS, type CodeBlock } from "../types";
+import { commandDisplayTitle, shellChipText } from "../lib/commands";
+import { CODE_LANGUAGES, type CodeBlock } from "../types";
 import { NoticeRegion } from "./NoticeRegion";
 
 function snippetLanguageLabel(language: string): string {
@@ -162,6 +163,7 @@ export default function StickyApp() {
   const pinned = pinnedOverride ?? settings.stickyAlwaysOnTop;
   const [pinBusy, setPinBusy] = useState(false);
   const [mainBusy, setMainBusy] = useState(false);
+  const [runBusyId, setRunBusyId] = useState<number | null>(null);
 
   const [adding, setAdding] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
@@ -172,6 +174,7 @@ export default function StickyApp() {
   const inputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const wasAddingRef = useRef(false);
+  const hadNoteRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -212,6 +215,21 @@ export default function StickyApp() {
       void api.setStickyWindowTitle(noteTitle).catch(() => {});
     }
   }, [noteExists, noteTitle]);
+
+  useEffect(() => {
+    if (noteId === null || status !== "ready") {
+      return;
+    }
+    if (note) {
+      hadNoteRef.current = true;
+      return;
+    }
+    if (!hadNoteRef.current) {
+      return;
+    }
+    hadNoteRef.current = false;
+    void api.closeStickyWindow().catch(() => {});
+  }, [note, noteId, status]);
 
   useEffect(() => {
     if (persistError) {
@@ -312,6 +330,20 @@ export default function StickyApp() {
       await api.dockStickyWindow();
     } catch (error) {
       showNotice(errorMessage(error), 4200);
+    }
+  }
+
+  async function runInMain(commandId: number) {
+    if (runBusyId !== null) {
+      return;
+    }
+    setRunBusyId(commandId);
+    try {
+      await api.runCommandInMain(commandId);
+    } catch (error) {
+      showNotice(errorMessage(error), 4200);
+    } finally {
+      setRunBusyId(null);
     }
   }
 
@@ -607,35 +639,78 @@ export default function StickyApp() {
               {visibleCommands.length > 0 ? (
                 <section aria-label="Commands" className="flex flex-col gap-xs">
                   {visibleCommands.map((command) => {
-                    const title = command.title.trim();
-                    const commandLine =
-                      command.commandText
-                        .split(/\r?\n/)
-                        .find((line) => line.trim().length > 0)
-                        ?.trim() ?? "";
+                    const app = command.kind === "app";
+                    const commandName = commandDisplayTitle(command);
+                    const detail = app ? command.appPath : command.commandText;
+                    const detailLine = app
+                      ? command.appPath
+                      : (command.commandText
+                          .split(/\r?\n/)
+                          .find((line) => line.trim().length > 0)
+                          ?.trim() ?? "");
+                    const showDetail =
+                      detailLine.length > 0 &&
+                      (app || (command.title.trim().length > 0 && detailLine.length > 0));
+                    const running = runBusyId === command.id;
                     return (
                       <div
                         key={command.id}
                         className="flex min-w-0 flex-col gap-0.5 rounded-sm border border-outline-variant bg-surface-container-low px-sm py-xs"
-                        title={command.commandText}
+                        title={detail}
                       >
                         <div className="flex min-w-0 items-center gap-xs">
-                          <span
-                            className="material-symbols-outlined shrink-0 text-[16px] text-on-surface-variant"
-                            aria-hidden="true"
-                          >
-                            terminal
-                          </span>
+                          {app && command.appIcon ? (
+                            <img
+                              src={command.appIcon}
+                              alt=""
+                              width={16}
+                              height={16}
+                              className="h-4 w-4 shrink-0 rounded-sm object-contain"
+                            />
+                          ) : (
+                            <span
+                              className="material-symbols-outlined shrink-0 text-[16px] text-on-surface-variant"
+                              aria-hidden="true"
+                            >
+                              {app ? "apps" : "terminal"}
+                            </span>
+                          )}
                           <span className="min-w-0 flex-1 truncate text-label-md text-on-surface">
-                            {title.length > 0 ? title : commandLine || "Command"}
+                            {commandName}
                           </span>
                           <span className="shrink-0 rounded-sm bg-surface-container-high px-xs py-0.5 font-mono text-mono-sm text-on-surface-variant">
-                            {SHELL_CHIPS[command.shell]}
+                            {app ? "app" : shellChipText(command.shell, command.wslDistro)}
                           </span>
+                          <button
+                            type="button"
+                            className="btn btn-run h-[26px] w-[26px] shrink-0 px-0 py-0"
+                            onClick={() => void runInMain(command.id)}
+                            disabled={runBusyId !== null}
+                            aria-label={
+                              running
+                                ? app
+                                  ? `Opening ${commandName} in main app`
+                                  : `Opening ${commandName} in main app`
+                                : app
+                                  ? `Launch application ${commandName} in main app`
+                                  : `Run command ${commandName} in terminal dock`
+                            }
+                            aria-busy={running}
+                            title={app ? "Launch in main app" : "Run in main app terminal"}
+                          >
+                            <span
+                              className={`material-symbols-outlined text-[16px] ${
+                                running ? "animate-spin" : ""
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {running ? "progress_activity" : app ? "launch" : "play_arrow"}
+                            </span>
+                          </button>
                         </div>
-                        {title.length > 0 && commandLine.length > 0 ? (
+                        {showDetail ? (
                           <code className="truncate font-mono text-mono-sm text-on-surface-variant">
-                            {commandLine}
+                            {detailLine}
                           </code>
                         ) : null}
                       </div>

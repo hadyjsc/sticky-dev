@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import { shellChipText, shellChipTitle } from "../lib/commands";
 import { isModKey, SHORTCUTS } from "../lib/shortcuts";
 import type { Command, Note, RunMode } from "../types";
 import { Kbd } from "./Kbd";
@@ -32,11 +33,8 @@ export function RunCommandDialog({
 }: RunCommandDialogProps) {
   const titleId = useId();
   const bodyId = useId();
-  const newWindow = mode === "new-window";
-  const shellChip =
-    command && command.shell === "wsl" && command.wslDistro
-      ? `WSL · ${command.wslDistro}`
-      : (command?.shell ?? "");
+  const app = command?.kind === "app";
+  const newWindow = !app && mode === "new-window";
 
   function handleClose() {
     if (!busy) {
@@ -68,42 +66,70 @@ export function RunCommandDialog({
         >
           <header className="flex items-center justify-between gap-sm">
             <div className="flex min-w-0 items-center gap-sm">
-              <span
-                className="material-symbols-outlined text-title-lg text-primary"
-                aria-hidden="true"
-              >
-                {newWindow ? "open_in_new" : "terminal"}
-              </span>
+              {app && command.appIcon ? (
+                <img
+                  src={command.appIcon}
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="h-6 w-6 shrink-0 rounded-sm object-contain"
+                />
+              ) : (
+                <span
+                  className="material-symbols-outlined text-title-lg text-primary"
+                  aria-hidden="true"
+                >
+                  {app ? "apps" : newWindow ? "open_in_new" : "terminal"}
+                </span>
+              )}
               <h2 id={titleId} className="truncate text-title-lg font-headline text-on-surface">
-                Run this command?
+                {app ? "Launch this application?" : "Run this command?"}
               </h2>
             </div>
-            <span
-              className={`shrink-0 rounded-sm px-xs py-0.5 font-mono text-mono-sm ${
-                command.shell === "wsl"
-                  ? "bg-secondary-container text-on-surface"
-                  : "bg-primary-container text-on-primary-container"
-              }`}
-            >
-              {shellChip}
-            </span>
+            {app ? (
+              <span className="shrink-0 rounded-sm bg-secondary-container px-xs py-0.5 font-mono text-mono-sm text-on-surface">
+                app
+              </span>
+            ) : (
+              <span
+                title={shellChipTitle(command.shell, command.wslDistro)}
+                className={`shrink-0 rounded-sm px-xs py-0.5 font-mono text-mono-sm ${
+                  command.shell === "wsl"
+                    ? "bg-secondary-container text-on-surface"
+                    : "bg-primary-container text-on-primary-container"
+                }`}
+              >
+                {shellChipText(command.shell, command.wslDistro, true)}
+              </span>
+            )}
           </header>
 
           <div id={bodyId} className="flex flex-col gap-sm">
             {command.title.trim() ? (
               <p className="text-label-lg text-on-surface">{command.title.trim()}</p>
             ) : null}
-            <div className="flex items-start gap-xs text-on-surface-variant">
-              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
-                folder
-              </span>
-              <span className="min-w-0 break-all font-mono text-mono-sm">{command.cwd}</span>
-            </div>
-            <div className="rounded-md border border-outline-variant bg-surface-container-lowest p-md">
-              <code className="block max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-mono-md text-on-surface">
-                {command.commandText}
-              </code>
-            </div>
+            {app ? (
+              <div className="flex items-start gap-xs text-on-surface-variant">
+                <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                  apps
+                </span>
+                <span className="min-w-0 break-all font-mono text-mono-sm">{command.appPath}</span>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-start gap-xs text-on-surface-variant">
+                  <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                    folder
+                  </span>
+                  <span className="min-w-0 break-all font-mono text-mono-sm">{command.cwd}</span>
+                </div>
+                <div className="rounded-md border border-outline-variant bg-surface-container-lowest p-md">
+                  <code className="block max-h-[180px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-mono-md text-on-surface">
+                    {command.commandText}
+                  </code>
+                </div>
+              </>
+            )}
             {command.envVars.length > 0 ? (
               <section
                 aria-label="Environment variables"
@@ -129,14 +155,18 @@ export function RunCommandDialog({
                   ))}
                 </dl>
                 <p className="mt-xs text-body-sm text-on-surface-variant">
-                  Passed to the process environment. Not added to the command text.
+                  {app
+                    ? "Passed to the application process."
+                    : "Passed to the process environment. Not added to the command text."}
                 </p>
               </section>
             ) : null}
             <p className="text-body-sm text-on-surface-variant">
-              {newWindow
-                ? "A new window opens outside StickyDev and runs the command there."
-                : "Output will stream to a new tab in the bottom terminal dock."}
+              {app
+                ? "The application opens outside StickyDev from its saved path. The note stays open."
+                : newWindow
+                  ? "A new window opens outside StickyDev and runs the command there."
+                  : "Output will stream to a new tab in the bottom terminal dock."}
             </p>
             {!note.trustedForCommands ? (
               <label className="mt-xs flex cursor-pointer items-start gap-sm rounded-md border border-outline-variant bg-surface-container-low p-sm">
@@ -150,8 +180,8 @@ export function RunCommandDialog({
                 <span className="flex flex-col gap-0.5">
                   <span className="text-label-lg text-on-surface">Trust this note</span>
                   <span className="text-body-sm text-on-surface-variant">
-                    Skip this dialog when you click Run in this note. Commands still never start on
-                    their own.
+                    Skip this dialog when you click {app ? "Launch" : "Run"} in this note.{" "}
+                    {app ? "Applications" : "Commands"} still never start on their own.
                   </span>
                 </span>
               </label>
@@ -171,16 +201,20 @@ export function RunCommandDialog({
             </button>
             <button type="button" className="btn btn-run" onClick={onConfirm} disabled={busy}>
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                play_arrow
+                {app ? "launch" : "play_arrow"}
               </span>
               <span>
                 {busy
-                  ? newWindow
-                    ? "Opening…"
-                    : "Starting…"
-                  : newWindow
-                    ? "Run in new window"
-                    : "Run"}
+                  ? app
+                    ? "Launching…"
+                    : newWindow
+                      ? "Opening…"
+                      : "Starting…"
+                  : app
+                    ? "Launch"
+                    : newWindow
+                      ? "Run in new window"
+                      : "Run"}
               </span>
               <Kbd>{SHORTCUTS.run}</Kbd>
             </button>

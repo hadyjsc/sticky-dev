@@ -16,6 +16,7 @@ import {
 import { useTheme } from "../state/theme";
 import { useWorkspace } from "../state/workspace";
 import { isDarkTheme, type Theme } from "../types";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 const FONT_SIZE_MIN = 9;
 const FONT_SIZE_MAX = 24;
@@ -609,6 +610,11 @@ export function TerminalDock() {
     restartTab,
     closeTab,
   } = useTerminal();
+  const [checkingCloseTabId, setCheckingCloseTabId] = useState<string | null>(null);
+  const [pendingClose, setPendingClose] = useState<TerminalTab | null>(null);
+  const [closingTab, setClosingTab] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
+  const closeCheckRef = useRef(false);
 
   useEffect(() => {
     if (!collapsed) {
@@ -620,6 +626,18 @@ export function TerminalDock() {
     }
   }, [collapsed]);
 
+  useEffect(() => {
+    if (!pendingClose) {
+      return;
+    }
+    if (
+      !tabs.some((tab) => tab.id === pendingClose.id && tab.sessionId === pendingClose.sessionId)
+    ) {
+      setPendingClose(null);
+      setCloseError(null);
+    }
+  }, [pendingClose, tabs]);
+
   if (tabs.length === 0 || activeTab === null) {
     return null;
   }
@@ -627,6 +645,45 @@ export function TerminalDock() {
   const current = activeTab;
   const canStop = current.status === "running";
   const canRestart = current.status !== "starting";
+  const closeDisabled = checkingCloseTabId !== null || closingTab;
+
+  async function requestCloseTab(tab: TerminalTab) {
+    if (closeCheckRef.current || closingTab) {
+      return;
+    }
+    closeCheckRef.current = true;
+    setCheckingCloseTabId(tab.id);
+    try {
+      const running = tab.status === "starting" || (await api.terminalIsRunning(tab.sessionId));
+      if (running) {
+        setPendingClose(tab);
+        setCloseError(null);
+        return;
+      }
+      await closeTab(tab.id);
+    } catch (error) {
+      showNotice(errorMessage(error), 4200);
+    } finally {
+      closeCheckRef.current = false;
+      setCheckingCloseTabId(null);
+    }
+  }
+
+  async function confirmCloseTab() {
+    if (!pendingClose || closingTab) {
+      return;
+    }
+    setClosingTab(true);
+    setCloseError(null);
+    try {
+      await closeTab(pendingClose.id);
+      setPendingClose(null);
+    } catch (error) {
+      setCloseError(errorMessage(error));
+    } finally {
+      setClosingTab(false);
+    }
+  }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let nextIndex: number | null = null;
@@ -706,10 +763,11 @@ export function TerminalDock() {
                   type="button"
                   aria-label={`Close terminal tab ${tab.label}`}
                   title="Close tab"
+                  disabled={closeDisabled}
                   onClick={() => {
-                    void closeTab(tab.id);
+                    void requestCloseTab(tab);
                   }}
-                  className="mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-on-surface-variant transition-colors duration-100 ease-out hover:bg-surface-container-high hover:text-on-surface"
+                  className="mr-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-on-surface-variant transition-colors duration-100 ease-out hover:bg-surface-container-high hover:text-on-surface disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                     close
@@ -782,6 +840,47 @@ export function TerminalDock() {
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={pendingClose !== null}
+        title="Close running terminal?"
+        description={
+          pendingClose
+            ? `"${pendingClose.label}" is still running. Confirming stops the process and its child processes, then closes this tab.`
+            : ""
+        }
+        confirmLabel="Stop and close tab"
+        icon="warning"
+        tone="danger"
+        busy={closingTab}
+        error={closeError}
+        onCancel={() => {
+          if (closingTab) {
+            return;
+          }
+          setPendingClose(null);
+          setCloseError(null);
+        }}
+        onConfirm={() => {
+          void confirmCloseTab();
+        }}
+      >
+        {pendingClose ? (
+          <div className="flex min-w-0 flex-col gap-xs">
+            <div className="flex items-start gap-xs text-on-surface-variant">
+              <span className="material-symbols-outlined text-label-md" aria-hidden="true">
+                folder
+              </span>
+              <span className="min-w-0 break-all font-mono text-mono-sm">{pendingClose.cwd}</span>
+            </div>
+            <div className="rounded-md border border-outline-variant bg-surface-container-lowest p-sm">
+              <code className="block max-h-[120px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-mono-sm text-on-surface">
+                {pendingClose.commandText}
+              </code>
+            </div>
+          </div>
+        ) : null}
+      </ConfirmDialog>
     </footer>
   );
 }

@@ -59,6 +59,10 @@ impl TerminalManager {
     fn sessions_handle(&self) -> Arc<Mutex<HashMap<String, TerminalSession>>> {
         Arc::clone(&self.sessions)
     }
+
+    fn is_running(&self, session_id: &str) -> AppResult<bool> {
+        Ok(self.lock()?.contains_key(session_id))
+    }
 }
 
 fn validate_session_id(session_id: &str) -> AppResult<String> {
@@ -127,6 +131,11 @@ pub fn start_terminal(
         let conn = state.conn()?;
         shell_commands::get(&conn, command_id)?
     };
+    if command.kind == "app" {
+        return Err(AppError::Validation(
+            "Application commands cannot run in a terminal tab.".to_owned(),
+        ));
+    }
     let spec = CommandSpec {
         shell: command.shell.clone(),
         wsl_distro: command.wsl_distro.clone(),
@@ -345,6 +354,12 @@ pub fn resize_terminal(
 }
 
 #[tauri::command]
+pub fn terminal_is_running(state: State<'_, AppState>, session_id: String) -> AppResult<bool> {
+    let session_id = validate_session_id(&session_id)?;
+    state.terminals().is_running(&session_id)
+}
+
+#[tauri::command]
 pub fn stop_terminal(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -435,5 +450,23 @@ where
                 stopped: true,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_manager_reports_missing_sessions_as_not_running() {
+        let manager = TerminalManager::default();
+        assert!(!manager.is_running("sess-missing").expect("running state"));
+    }
+
+    #[test]
+    fn session_id_validation_rejects_path_like_values() {
+        assert!(validate_session_id("sess-123_ok").is_ok());
+        assert!(validate_session_id("../sess").is_err());
+        assert!(validate_session_id("").is_err());
     }
 }

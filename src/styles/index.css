@@ -360,6 +360,10 @@
     border-radius: 6px 0 0 6px;
   }
 
+  .run-main.run-single {
+    border-radius: 6px;
+  }
+
   .run-toggle {
     padding: 5px 4px;
     border-left: 1px solid color-mix(in srgb, var(--on-run-green) 20%, transparent);

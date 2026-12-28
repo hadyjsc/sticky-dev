@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as api from "../lib/api";
+import { showNotice } from "../lib/notice";
 import { useWorkspace } from "../state/workspace";
 import type { Attachment, CodeBlock, Command, Note, Todo } from "../types";
 import StickyApp from "./StickyApp";
@@ -19,6 +21,12 @@ vi.mock("../lib/api", () => ({
   setStickyAlwaysOnTop: vi.fn(),
   openMainWindow: vi.fn(),
   dockStickyWindow: vi.fn(),
+  closeStickyWindow: vi.fn(),
+  runCommandInMain: vi.fn(),
+}));
+
+vi.mock("../lib/notice", () => ({
+  showNotice: vi.fn(),
 }));
 
 vi.mock("./NoticeRegion", () => ({
@@ -98,15 +106,20 @@ function makeCommand(overrides: Partial<Command>): Command {
     id: 1,
     noteId: 1,
     title: "Restart service",
+    kind: "shell",
     shell: "bash",
     wslDistro: "",
     cwd: "C:\\work",
     commandText: "systemctl restart app",
+    appPath: "",
+    appIcon: "",
     envVars: [],
     sortOrder: 0,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
     showOnSticky: true,
+    groupId: null,
+    groupOrder: 0,
     ...overrides,
   };
 }
@@ -116,11 +129,14 @@ beforeEach(() => {
   vi.mocked(api.stickyWindowInfo).mockResolvedValue({ noteId: 1, slot: 1 });
   vi.mocked(api.stickyReady).mockResolvedValue(undefined);
   vi.mocked(api.setStickyWindowTitle).mockResolvedValue(undefined);
+  vi.mocked(api.closeStickyWindow).mockResolvedValue(undefined);
+  vi.mocked(api.runCommandInMain).mockResolvedValue(undefined);
 });
 
 function mockWorkspace(
   items: {
     note?: Note;
+    notes?: Note[];
     todos?: Todo[];
     codeBlocks?: CodeBlock[];
     attachments?: Attachment[];
@@ -133,7 +149,7 @@ function mockWorkspace(
     reload: vi.fn(),
     persistError: null,
     settings: { stickyAlwaysOnTop: true },
-    notes: [items.note ?? makeNote()],
+    notes: items.notes ?? [items.note ?? makeNote()],
     todos: items.todos ?? [],
     codeBlocks: items.codeBlocks ?? [],
     attachments: items.attachments ?? [],
@@ -224,5 +240,88 @@ describe("StickyApp item visibility", () => {
     expect(screen.getByText("Always visible body")).toBeInTheDocument();
     expect(screen.queryByText("Nothing shown on floating sticky")).not.toBeInTheDocument();
     expect(screen.queryByText("Hidden todo")).not.toBeInTheDocument();
+  });
+
+  it("closes the window when the open note is deleted in the main app", async () => {
+    mockWorkspace();
+    const { rerender } = render(<StickyApp />);
+    await screen.findByRole("heading", { name: "Deploy runbook" });
+
+    mockWorkspace({ notes: [] });
+    rerender(<StickyApp />);
+
+    await waitFor(() => expect(api.closeStickyWindow).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe("StickyApp command runs", () => {
+  it("runs only visible commands in the main app terminal dock", async () => {
+    const user = userEvent.setup();
+    mockWorkspace({
+      commands: [
+        makeCommand({ id: 1, title: "Restart service" }),
+        makeCommand({ id: 2, title: "Hidden command", showOnSticky: false }),
+      ],
+    });
+
+    render(<StickyApp />);
+    await screen.findByRole("heading", { name: "Deploy runbook" });
+
+    expect(
+      screen.queryByRole("button", { name: /Run command Hidden command/ }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "Run command Restart service in terminal dock" }),
+    );
+
+    await waitFor(() => expect(api.runCommandInMain).toHaveBeenCalledWith(1));
+    expect(showNotice).not.toHaveBeenCalled();
+  });
+
+  it("shows the backend error when the main app cannot start the command", async () => {
+    const user = userEvent.setup();
+    mockWorkspace({ commands: [makeCommand({ id: 1, title: "Restart service" })] });
+    vi.mocked(api.runCommandInMain).mockRejectedValue(new Error("Main app unavailable."));
+
+    render(<StickyApp />);
+    await screen.findByRole("heading", { name: "Deploy runbook" });
+    await user.click(
+      screen.getByRole("button", { name: "Run command Restart service in terminal dock" }),
+    );
+
+    await waitFor(() => expect(showNotice).toHaveBeenCalledWith("Main app unavailable.", 4200));
+  });
+
+  it("shows application rows with their icon and hands off to the main app", async () => {
+    const user = userEvent.setup();
+    mockWorkspace({
+      commands: [
+        makeCommand({
+          id: 4,
+          title: "Open editor",
+          kind: "app",
+          shell: "",
+          cwd: "",
+          commandText: "C:\\Apps\\Code.exe",
+          appPath: "C:\\Apps\\Code.exe",
+          appIcon: "data:image/png;base64,iVBORw0KGgo=",
+        }),
+      ],
+    });
+
+    render(<StickyApp />);
+    await screen.findByRole("heading", { name: "Deploy runbook" });
+
+    expect(screen.getByText("Open editor")).toBeInTheDocument();
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(screen.getByText("C:\\Apps\\Code.exe")).toBeInTheDocument();
+    expect(
+      document.querySelector('img[src="data:image/png;base64,iVBORw0KGgo="]'),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Launch application Open editor in main app" }),
+    );
+    await waitFor(() => expect(api.runCommandInMain).toHaveBeenCalledWith(4));
   });
 });

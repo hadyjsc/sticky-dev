@@ -20,6 +20,8 @@ import type {
   CodeBlock,
   ColorName,
   Command,
+  CommandGroup,
+  CommandKind,
   EnvVar,
   Note,
   NoteTemplate,
@@ -57,10 +59,13 @@ export type CodeBlockPatch = {
 };
 export type CommandInput = {
   title: string;
-  shell: ShellKind;
+  kind: CommandKind;
+  shell: ShellKind | "";
   wslDistro: string;
   cwd: string;
   commandText: string;
+  appPath: string;
+  appIcon: string;
   envVars: EnvVar[];
 };
 export type CommandPatch = Partial<CommandInput> & { showOnSticky?: boolean };
@@ -277,6 +282,20 @@ export function stickyNoteIdFromLabel(label: string): number | null {
   return noteId;
 }
 
+export function shouldRefreshWorkspace(
+  windowLabel: string,
+  ownStickyNoteId: number | null,
+  payload: WorkspaceChangedEvent | null | undefined,
+): boolean {
+  if (!payload || payload.origin === windowLabel || !payload.kind) {
+    return false;
+  }
+  if (ownStickyNoteId !== null) {
+    return payload.noteId === ownStickyNoteId;
+  }
+  return payload.origin.startsWith("sticky-") || payload.origin === "quick-capture";
+}
+
 function reorderNoteScoped<T extends { id: number; noteId: number; sortOrder: number }>(
   items: T[],
   noteId: number,
@@ -310,6 +329,7 @@ interface WorkspaceContextValue {
   codeBlocks: CodeBlock[];
   attachments: Attachment[];
   commands: Command[];
+  commandGroups: CommandGroup[];
   templates: NoteTemplate[];
   settings: Settings;
   availableShells: ShellKind[];
@@ -346,6 +366,11 @@ interface WorkspaceContextValue {
   updateCommand: (id: number, patch: CommandPatch) => Promise<Command>;
   deleteCommand: (id: number) => Promise<void>;
   reorderCommands: (noteId: number, orderedIds: number[]) => Promise<void>;
+  createCommandGroup: (noteId: number, title: string) => Promise<CommandGroup>;
+  updateCommandGroup: (id: number, title: string) => Promise<CommandGroup>;
+  deleteCommandGroup: (id: number) => Promise<void>;
+  setCommandGroup: (commandId: number, groupId: number | null) => Promise<Command>;
+  reorderGroupCommands: (groupId: number, orderedIds: number[]) => Promise<void>;
   createTemplate: (
     name: string,
     title: string,
@@ -365,6 +390,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [persistError, setPersistError] = useState<string | null>(null);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [commands, setCommands] = useState<Command[]>([]);
+  const [commandGroups, setCommandGroups] = useState<CommandGroup[]>([]);
   const [templates, setTemplates] = useState<NoteTemplate[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [availableShells, setAvailableShells] = useState<ShellKind[]>(WINDOWS_SHELLS);
@@ -401,6 +427,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setCodeBlocks(data.codeBlocks);
       setAttachments(data.attachments);
       setCommands(data.commands);
+      setCommandGroups(data.commandGroups);
       setTemplates(data.templates);
       setSettings(data.settings);
       setAvailableShells(data.availableShells);
@@ -450,6 +477,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         }
         if (kinds.has("commands")) {
           setCommands(data.commands);
+          setCommandGroups(data.commandGroups);
         }
       } catch (error) {
         if (!disposed) {
@@ -471,21 +499,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (disposed) {
         return;
       }
-      const payload = event.payload;
-      if (!payload || payload.origin === windowLabel || !payload.kind) {
+      if (!shouldRefreshWorkspace(windowLabel, ownStickyNoteId, event.payload)) {
         return;
       }
-      if (ownStickyNoteId !== null) {
-        if (payload.noteId !== ownStickyNoteId) {
-          return;
-        }
-        schedule(payload.kind);
-        return;
-      }
-      if (!payload.origin.startsWith("sticky-") && payload.origin !== "quick-capture") {
-        return;
-      }
-      schedule(payload.kind);
+      schedule(event.payload.kind);
     })
       .then((stop) => {
         if (disposed) {
@@ -536,6 +553,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setCodeBlocks(data.codeBlocks);
       setAttachments(data.attachments);
       setCommands(data.commands);
+      setCommandGroups(data.commandGroups);
       setTemplates(data.templates);
       setSettings(data.settings);
       setAvailableShells(data.availableShells);
@@ -580,6 +598,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     blockIds.forEach((blockId) => codeBlocksQueue.remove(blockId));
     setAttachments((previous) => previous.filter((item) => !noteIds.has(item.noteId)));
     setCommands((previous) => previous.filter((item) => !noteIds.has(item.noteId)));
+    setCommandGroups((previous) => previous.filter((item) => !noteIds.has(item.noteId)));
   }
 
   async function reorderProjects(orderedIds: number[]): Promise<void> {
@@ -628,6 +647,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     blockIds.forEach((blockId) => codeBlocksQueue.remove(blockId));
     setAttachments((previous) => previous.filter((item) => item.noteId !== id));
     setCommands((previous) => previous.filter((item) => item.noteId !== id));
+    setCommandGroups((previous) => previous.filter((item) => item.noteId !== id));
   }
 
   async function moveNote(id: number, projectId: number): Promise<Note> {
@@ -818,6 +838,59 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  async function createCommandGroup(noteId: number, title: string): Promise<CommandGroup> {
+    const created = await api.createCommandGroup(noteId, title);
+    setCommandGroups((previous) => [...previous, created]);
+    return created;
+  }
+
+  async function updateCommandGroup(id: number, title: string): Promise<CommandGroup> {
+    const updated = await api.updateCommandGroup(id, title);
+    setCommandGroups((previous) => previous.map((group) => (group.id === id ? updated : group)));
+    return updated;
+  }
+
+  async function deleteCommandGroup(id: number): Promise<void> {
+    await api.deleteCommandGroup(id);
+    setCommandGroups((previous) => previous.filter((group) => group.id !== id));
+    setCommands((previous) =>
+      previous.map((command) =>
+        command.groupId === id ? { ...command, groupId: null, groupOrder: 0 } : command,
+      ),
+    );
+  }
+
+  async function setCommandGroup(commandId: number, groupId: number | null): Promise<Command> {
+    const updated = await api.setCommandGroup(commandId, groupId);
+    setCommands((previous) =>
+      previous.map((command) => (command.id === commandId ? updated : command)),
+    );
+    return updated;
+  }
+
+  async function reorderGroupCommands(groupId: number, orderedIds: number[]): Promise<void> {
+    setCommands((previous) => {
+      const orderById = new Map<number, number>();
+      orderedIds.forEach((id, index) => {
+        const command = previous.find((item) => item.id === id);
+        if (command && command.groupId === groupId) {
+          orderById.set(id, index);
+        }
+      });
+      return previous.map((command) => {
+        const groupOrder = orderById.get(command.id);
+        return groupOrder === undefined ? command : { ...command, groupOrder };
+      });
+    });
+    try {
+      await api.reorderGroupCommands(groupId, orderedIds);
+    } catch (error) {
+      setPersistError(errorMessage(error));
+      await refreshSilently();
+      throw error;
+    }
+  }
+
   async function createTemplate(
     name: string,
     title: string,
@@ -874,6 +947,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setCodeBlocks(data.codeBlocks);
       setAttachments(data.attachments);
       setCommands(data.commands);
+      setCommandGroups(data.commandGroups);
       setTemplates(data.templates);
       setSettings(data.settings);
       setAvailableShells(data.availableShells);
@@ -902,6 +976,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       codeBlocks,
       attachments,
       commands,
+      commandGroups,
       templates,
       settings,
       availableShells,
@@ -938,6 +1013,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       updateCommand,
       deleteCommand,
       reorderCommands,
+      createCommandGroup,
+      updateCommandGroup,
+      deleteCommandGroup,
+      setCommandGroup,
+      reorderGroupCommands,
       createTemplate,
       deleteTemplate,
       createNoteFromTemplate,
@@ -954,6 +1034,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       codeBlocks,
       attachments,
       commands,
+      commandGroups,
       templates,
       settings,
       availableShells,

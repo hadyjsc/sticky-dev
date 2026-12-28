@@ -133,7 +133,7 @@ export function NoteCardList({
       }
       for (const command of commands) {
         if (command.noteId === note.id) {
-          parts.push(command.title, command.cwd, command.commandText);
+          parts.push(command.title, command.cwd, command.commandText, command.appPath);
         }
       }
       for (const attachment of attachments) {

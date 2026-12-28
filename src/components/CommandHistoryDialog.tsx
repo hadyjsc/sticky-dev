@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import * as api from "../lib/api";
+import { appNameFromPath, isAppKind, shellChipText, shellChipTitle } from "../lib/commands";
 import { errorMessage } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
 import { formatCount, titleOrFallback } from "../lib/text";
-import { SHELL_CHIPS, SHELL_LABELS, type CommandRun, type Note, type RunMode } from "../types";
+import type { CommandRun, Note, RunMode } from "../types";
 import { Modal } from "./Modal";
 
 interface CommandHistoryDialogProps {
@@ -16,7 +17,17 @@ interface CommandHistoryDialogProps {
 type LoadStatus = "loading" | "ready" | "error";
 
 function runModeLabel(mode: RunMode): string {
+  if (mode === "app") {
+    return "Application";
+  }
   return mode === "new-window" ? "New window" : "Terminal tab";
+}
+
+function runModeIcon(mode: RunMode): string {
+  if (mode === "app") {
+    return "apps";
+  }
+  return mode === "new-window" ? "open_in_new" : "terminal";
 }
 
 function runStatusLabel(run: CommandRun): string {
@@ -57,7 +68,9 @@ function exitCodeLabel(run: CommandRun): string {
     case "running":
       return "Exit code pending";
     case "launched":
-      return "Exit code unavailable in new windows";
+      return run.runMode === "app" || isAppKind(run.kind)
+        ? "Exit code unavailable for applications"
+        : "Exit code unavailable in new windows";
     case "stopped":
       return "Exit code unavailable (stopped)";
     default:
@@ -70,6 +83,9 @@ function runTitle(run: CommandRun): string {
   if (title.length > 0) {
     return title;
   }
+  if (isAppKind(run.kind)) {
+    return appNameFromPath(run.appPath || run.commandText);
+  }
   const first = run.commandText
     .split(/\r?\n/)
     .find((line) => line.trim().length > 0)
@@ -79,11 +95,7 @@ function runTitle(run: CommandRun): string {
 
 function HistoryItem({ run }: { run: CommandRun }) {
   const title = runTitle(run);
-  const shellChip =
-    run.shell === "wsl" && run.wslDistro
-      ? `WSL · ${run.wslDistro}`
-      : (SHELL_CHIPS[run.shell] ?? run.shell);
-  const shellLabel = SHELL_LABELS[run.shell] ?? run.shell;
+  const app = isAppKind(run.kind);
   return (
     <li className="flex flex-col gap-xs rounded-md border border-outline-variant bg-surface-container-low p-sm">
       <div className="flex flex-wrap items-start justify-between gap-xs">
@@ -92,19 +104,28 @@ function HistoryItem({ run }: { run: CommandRun }) {
             {title}
           </h3>
           <div className="mt-xs flex flex-wrap items-center gap-xs text-label-sm text-on-surface-variant">
-            <span
-              title={shellLabel}
-              className={`rounded-sm px-xs py-0.5 font-mono text-mono-sm ${
-                run.shell === "wsl"
-                  ? "bg-secondary-container text-on-surface"
-                  : "bg-primary-container text-on-primary-container"
-              }`}
-            >
-              {shellChip}
-            </span>
+            {app ? (
+              <span
+                title="Application"
+                className="rounded-sm bg-secondary-container px-xs py-0.5 font-mono text-mono-sm text-on-surface"
+              >
+                app
+              </span>
+            ) : (
+              <span
+                title={shellChipTitle(run.shell, run.wslDistro)}
+                className={`rounded-sm px-xs py-0.5 font-mono text-mono-sm ${
+                  run.shell === "wsl"
+                    ? "bg-secondary-container text-on-surface"
+                    : "bg-primary-container text-on-primary-container"
+                }`}
+              >
+                {shellChipText(run.shell, run.wslDistro, true)}
+              </span>
+            )}
             <span className="inline-flex items-center gap-1">
               <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-                {run.runMode === "new-window" ? "open_in_new" : "terminal"}
+                {runModeIcon(run.runMode)}
               </span>
               {runModeLabel(run.runMode)}
             </span>
@@ -119,38 +140,71 @@ function HistoryItem({ run }: { run: CommandRun }) {
         </div>
       </div>
 
-      <div className="flex items-start gap-1 text-body-sm text-on-surface-variant">
-        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-          folder
-        </span>
-        <span className="min-w-0 break-all font-mono text-mono-sm">{run.cwd}</span>
-      </div>
+      {app ? (
+        <div className="flex items-start gap-1 text-body-sm text-on-surface-variant">
+          <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+            apps
+          </span>
+          <span className="min-w-0 break-all font-mono text-mono-sm">{run.appPath}</span>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-start gap-1 text-body-sm text-on-surface-variant">
+            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+              folder
+            </span>
+            <span className="min-w-0 break-all font-mono text-mono-sm">{run.cwd}</span>
+          </div>
 
-      <div className="flex flex-wrap items-center gap-x-md gap-y-0.5 text-body-sm text-on-surface-variant">
-        <span>Started {formatDateTime(run.startedAt)}</span>
-        {run.endedAt ? (
-          <span>Ended {formatDateTime(run.endedAt)}</span>
-        ) : run.status === "running" ? (
-          <span>Still running</span>
-        ) : run.status === "launched" ? (
-          <span>Opened outside StickyDev</span>
-        ) : null}
-        <span
-          className={
-            run.exitCode !== null && run.exitCode !== 0
-              ? "font-label text-error"
-              : "font-label text-on-surface"
-          }
-        >
-          {exitCodeLabel(run)}
-        </span>
-      </div>
+          <div className="flex flex-wrap items-center gap-x-md gap-y-0.5 text-body-sm text-on-surface-variant">
+            <span>Started {formatDateTime(run.startedAt)}</span>
+            {run.endedAt ? (
+              <span>Ended {formatDateTime(run.endedAt)}</span>
+            ) : run.status === "running" ? (
+              <span>Still running</span>
+            ) : run.status === "launched" ? (
+              <span>Opened outside StickyDev</span>
+            ) : null}
+            <span
+              className={
+                run.exitCode !== null && run.exitCode !== 0
+                  ? "font-label text-error"
+                  : "font-label text-on-surface"
+              }
+            >
+              {exitCodeLabel(run)}
+            </span>
+          </div>
 
-      <div className="rounded-sm border border-outline-variant bg-surface-container-lowest px-sm py-xs">
-        <code className="block max-h-[120px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-mono-sm text-on-surface">
-          {run.commandText}
-        </code>
-      </div>
+          <div className="rounded-sm border border-outline-variant bg-surface-container-lowest px-sm py-xs">
+            <code className="block max-h-[120px] overflow-y-auto whitespace-pre-wrap break-words font-mono text-mono-sm text-on-surface">
+              {run.commandText}
+            </code>
+          </div>
+        </>
+      )}
+
+      {app ? (
+        <div className="flex flex-wrap items-center gap-x-md gap-y-0.5 text-body-sm text-on-surface-variant">
+          <span>Started {formatDateTime(run.startedAt)}</span>
+          {run.endedAt ? (
+            <span>Ended {formatDateTime(run.endedAt)}</span>
+          ) : run.status === "running" ? (
+            <span>Still running</span>
+          ) : run.status === "launched" ? (
+            <span>Opened outside StickyDev</span>
+          ) : null}
+          <span
+            className={
+              run.exitCode !== null && run.exitCode !== 0
+                ? "font-label text-error"
+                : "font-label text-on-surface"
+            }
+          >
+            {exitCodeLabel(run)}
+          </span>
+        </div>
+      ) : null}
 
       {run.envVars.length > 0 ? (
         <div className="flex flex-wrap items-baseline gap-x-sm gap-y-0.5 text-body-sm">
@@ -302,15 +356,15 @@ export function CommandHistoryDialog({ open, note, onClose }: CommandHistoryDial
               </span>
               <h3 className="text-title-sm font-headline text-on-surface">No runs recorded yet</h3>
               <p className="max-w-[420px] text-body-sm text-on-surface-variant">
-                Commands you run from this note appear here with their shell, working folder, run
-                mode, timestamps, and exit code.
+                Commands and applications you run from this note appear here with their type, run
+                mode, timestamps, and exit code when available.
               </p>
             </div>
           ) : (
             <>
               <p className="mb-sm text-body-sm text-on-surface-variant">
-                {formatCount(runs.length, "run")} recorded, newest first. New window runs do not
-                report an exit code.
+                {formatCount(runs.length, "run")} recorded, newest first. New window and application
+                runs do not report an exit code.
               </p>
               <ol className="flex flex-col gap-sm">
                 {runs.map((run) => (

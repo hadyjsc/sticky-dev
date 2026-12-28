@@ -1,5 +1,6 @@
 pub mod attachments;
 pub mod code_blocks;
+pub mod command_groups;
 pub mod command_runs;
 pub mod commands;
 pub mod notes;
@@ -67,6 +68,8 @@ const MIGRATIONS: &[(u32, &str)] = &[
         9,
         include_str!("../../migrations/0009_sticky_visibility.sql"),
     ),
+    (10, include_str!("../../migrations/0010_command_groups.sql")),
+    (11, include_str!("../../migrations/0011_app_commands.sql")),
 ];
 
 pub fn latest_version() -> i64 {
@@ -340,6 +343,13 @@ mod tests {
             ("code_blocks", "show_on_sticky"),
             ("attachments", "show_on_sticky"),
             ("commands", "show_on_sticky"),
+            ("commands", "group_id"),
+            ("commands", "group_order"),
+            ("commands", "kind"),
+            ("commands", "app_path"),
+            ("commands", "app_icon"),
+            ("command_runs", "kind"),
+            ("command_runs", "app_path"),
         ] {
             let has_column: bool = conn
                 .query_row(
@@ -360,6 +370,7 @@ mod tests {
             "code_blocks",
             "attachments",
             "commands",
+            "command_groups",
             "command_runs",
             "sticky_windows",
             "note_templates",
@@ -577,6 +588,26 @@ mod tests {
                     "{name}: existing {table} rows default to visible on sticky"
                 );
             }
+            let (group_id, group_order): (Option<i64>, i64) = conn
+                .query_row(
+                    "SELECT group_id, group_order FROM commands WHERE id = 1",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("command 1 group columns");
+            assert_eq!(
+                group_id, None,
+                "{name}: existing commands start outside groups"
+            );
+            assert_eq!(
+                group_order, 0,
+                "{name}: existing commands start with group order 0"
+            );
+            assert_eq!(
+                table_count(&conn, "command_groups"),
+                0,
+                "{name}: upgraded fixtures start with no command groups"
+            );
             let env_json: String = conn
                 .query_row("SELECT env_vars FROM commands WHERE id = 1", [], |row| {
                     row.get(0)

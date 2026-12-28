@@ -122,6 +122,7 @@ export interface BackupSummary {
   attachments: number;
   attachmentFiles: number;
   commands: number;
+  commandGroups: number;
   commandRuns: number;
 }
 
@@ -172,6 +173,15 @@ export interface Attachment {
 
 export type ShellKind = "powershell" | "cmd" | "wsl" | "bash" | "zsh";
 
+export type CommandKind = "shell" | "app";
+
+export interface InstalledApp {
+  id: string;
+  name: string;
+  path: string;
+  icon: string;
+}
+
 export const SHELL_LABELS: Record<ShellKind, string> = {
   powershell: "PowerShell",
   cmd: "Command Prompt",
@@ -219,22 +229,36 @@ export interface EnvVar {
   value: string;
 }
 
+export interface CommandGroup {
+  id: number;
+  noteId: number;
+  title: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Command {
   id: number;
   noteId: number;
   title: string;
-  shell: ShellKind;
+  kind: CommandKind;
+  shell: ShellKind | "";
   wslDistro: string;
   cwd: string;
   commandText: string;
+  appPath: string;
+  appIcon: string;
   envVars: EnvVar[];
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
   showOnSticky: boolean;
+  groupId: number | null;
+  groupOrder: number;
 }
 
-export type RunMode = "tab" | "new-window";
+export type RunMode = "tab" | "new-window" | "app";
 
 export type CommandRunStatus = "running" | "completed" | "stopped" | "failed" | "launched";
 
@@ -243,10 +267,12 @@ export interface CommandRun {
   noteId: number;
   commandId: number | null;
   title: string;
-  shell: ShellKind;
+  kind: CommandKind;
+  shell: ShellKind | "";
   wslDistro: string;
   cwd: string;
   commandText: string;
+  appPath: string;
   envVars: EnvVar[];
   runMode: RunMode;
   status: CommandRunStatus;
@@ -312,6 +338,7 @@ export interface WorkspaceData {
   codeBlocks: CodeBlock[];
   attachments: Attachment[];
   commands: Command[];
+  commandGroups: CommandGroup[];
   templates: NoteTemplate[];
   settings: Settings;
   availableShells: ShellKind[];

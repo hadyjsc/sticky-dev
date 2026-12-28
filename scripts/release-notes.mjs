@@ -56,7 +56,24 @@ function readVersion() {
       `package.json (${packageJson.version}) and tauri.conf.json (${tauriConf.version}) do not match.`,
     );
   }
-  return packageJson.version;
+  return { version: packageJson.version, tauriConf };
+}
+
+function repositoryFromEndpoint(tauriConf) {
+  const endpoints = tauriConf.plugins?.updater?.endpoints;
+  if (!Array.isArray(endpoints)) {
+    return "";
+  }
+  for (const endpoint of endpoints) {
+    if (typeof endpoint !== "string") {
+      continue;
+    }
+    const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/releases\//.exec(endpoint);
+    if (match) {
+      return `${match[1]}/${match[2]}`;
+    }
+  }
+  return "";
 }
 
 function escapeRegExp(value) {
@@ -105,11 +122,11 @@ function formatSize(bytes) {
 }
 
 const options = parseArgs(process.argv.slice(2));
-const version = readVersion();
-const repository = options.repository.trim();
+const { version, tauriConf } = readVersion();
+const repository = (options.repository.trim() || repositoryFromEndpoint(tauriConf)).trim();
 if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository)) {
   fail(
-    "Set GITHUB_REPOSITORY or pass --repository owner/repo so latest.json points at release assets.",
+    "Set GITHUB_REPOSITORY, pass --repository owner/repo, or configure a GitHub releases updater endpoint in tauri.conf.json.",
   );
 }
 const tag = options.tag.trim() || `v${version}`;
@@ -212,3 +229,9 @@ console.log(`Wrote ${manifestPath}`);
 console.log(`  ${msiName}  ${msiHash}`);
 console.log(`  ${nsisName}  ${nsisHash}`);
 console.log(`  Update manifest: ${manifest.version} (${releaseBaseUrl})`);
+console.log("");
+console.log(`For a manual GitHub release (tag ${tag}, marked Latest), upload these assets:`);
+console.log(`  ${manifestPath}`);
+console.log(`  ${nsis}`);
+console.log(`  ${msi}`);
+console.log(`Paste ${notesPath} into the release description.`);

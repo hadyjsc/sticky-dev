@@ -6,9 +6,9 @@ use crate::shell::normalize_env_vars;
 
 use super::shell_commands::{decode_env_vars, encode_env_vars};
 
-const COLUMNS: &str = "id, note_id, command_id, title, shell, wsl_distro, cwd, command_text, env_vars, run_mode, status, started_at, ended_at, exit_code";
+const COLUMNS: &str = "id, note_id, command_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, env_vars, run_mode, status, started_at, ended_at, exit_code";
 
-pub const RUN_MODES: [&str; 2] = ["tab", "new-window"];
+pub const RUN_MODES: [&str; 3] = ["tab", "new-window", "app"];
 pub const RUN_STATUSES: [&str; 5] = ["running", "completed", "stopped", "failed", "launched"];
 
 fn map_run(row: &Row<'_>) -> rusqlite::Result<CommandRun> {
@@ -17,16 +17,18 @@ fn map_run(row: &Row<'_>) -> rusqlite::Result<CommandRun> {
         note_id: row.get(1)?,
         command_id: row.get(2)?,
         title: row.get(3)?,
-        shell: row.get(4)?,
-        wsl_distro: row.get(5)?,
-        cwd: row.get(6)?,
-        command_text: row.get(7)?,
-        env_vars: decode_env_vars(&row.get::<_, String>(8)?)?,
-        run_mode: row.get(9)?,
-        status: row.get(10)?,
-        started_at: row.get(11)?,
-        ended_at: row.get(12)?,
-        exit_code: row.get(13)?,
+        kind: row.get(4)?,
+        shell: row.get(5)?,
+        wsl_distro: row.get(6)?,
+        cwd: row.get(7)?,
+        command_text: row.get(8)?,
+        app_path: row.get(9)?,
+        env_vars: decode_env_vars(&row.get::<_, String>(10)?)?,
+        run_mode: row.get(11)?,
+        status: row.get(12)?,
+        started_at: row.get(13)?,
+        ended_at: row.get(14)?,
+        exit_code: row.get(15)?,
     })
 }
 
@@ -47,16 +49,18 @@ pub fn start(conn: &Connection, command: &Command, run_mode: &str) -> AppResult<
     let env_json = encode_env_vars(&env_vars)?;
     conn.execute(
         "INSERT INTO command_runs
-           (note_id, command_id, title, shell, wsl_distro, cwd, command_text, env_vars, run_mode, status)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'running')",
+           (note_id, command_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, env_vars, run_mode, status)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'running')",
         params![
             command.note_id,
             command.id,
             command.title,
+            command.kind,
             command.shell,
             command.wsl_distro,
             command.cwd,
             command.command_text,
+            command.app_path,
             env_json,
             run_mode
         ],
