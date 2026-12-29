@@ -6,8 +6,10 @@ import type {
   BackupSummary,
   CodeBlock,
   Command,
+  CommandGroup,
   CommandRun,
   EnvVar,
+  InstalledApp,
   NewWindowResult,
   Note,
   NoteTemplate,
@@ -250,10 +252,13 @@ export function createCommand(
   noteId: number,
   input: {
     title: string;
+    kind: string;
     shell: string;
     wslDistro: string;
     cwd: string;
     commandText: string;
+    appPath: string;
+    appIcon: string;
     envVars: EnvVar[];
   },
 ): Promise<Command> {
@@ -264,10 +269,13 @@ export function updateCommand(
   id: number,
   patch: {
     title?: string;
+    kind?: string;
     shell?: string;
     wslDistro?: string;
     cwd?: string;
     commandText?: string;
+    appPath?: string;
+    appIcon?: string;
     envVars?: EnvVar[];
     showOnSticky?: boolean;
   },
@@ -275,8 +283,40 @@ export function updateCommand(
   return invoke<Command>("update_command", { id, ...patch });
 }
 
+export function listInstalledApps(refresh = false): Promise<InstalledApp[]> {
+  return invoke<InstalledApp[]>("list_installed_apps", { refresh });
+}
+
+export function inspectApp(path: string): Promise<InstalledApp> {
+  return invoke<InstalledApp>("inspect_app", { path });
+}
+
+export function runAppCommand(commandId: number): Promise<CommandRun> {
+  return invoke<CommandRun>("run_app_command", { commandId });
+}
+
 export function deleteCommand(id: number): Promise<void> {
   return invoke<void>("delete_command", { id });
+}
+
+export function createCommandGroup(noteId: number, title: string): Promise<CommandGroup> {
+  return invoke<CommandGroup>("create_command_group", { noteId, title });
+}
+
+export function updateCommandGroup(id: number, title: string): Promise<CommandGroup> {
+  return invoke<CommandGroup>("update_command_group", { id, title });
+}
+
+export function deleteCommandGroup(id: number): Promise<void> {
+  return invoke<void>("delete_command_group", { id });
+}
+
+export function setCommandGroup(commandId: number, groupId: number | null): Promise<Command> {
+  return invoke<Command>("set_command_group", { commandId, groupId });
+}
+
+export function reorderGroupCommands(groupId: number, orderedIds: number[]): Promise<void> {
+  return invoke<void>("reorder_group_commands", { groupId, orderedIds });
 }
 
 export function listCommandRuns(noteId: number): Promise<CommandRun[]> {
@@ -298,6 +338,10 @@ export function writeTerminal(sessionId: string, data: string): Promise<void> {
 
 export function resizeTerminal(sessionId: string, cols: number, rows: number): Promise<void> {
   return invoke<void>("resize_terminal", { sessionId, cols, rows });
+}
+
+export function terminalIsRunning(sessionId: string): Promise<boolean> {
+  return invoke<boolean>("terminal_is_running", { sessionId });
 }
 
 export function stopTerminal(sessionId: string): Promise<void> {
@@ -360,8 +404,20 @@ export function dockStickyWindow(): Promise<void> {
   return invoke<void>("dock_sticky_window");
 }
 
+export function closeStickyWindow(): Promise<void> {
+  return invoke<void>("close_sticky_window");
+}
+
 export function openMainWindow(): Promise<void> {
   return invoke<void>("open_main_window");
+}
+
+export function runCommandInMain(commandId: number): Promise<void> {
+  return invoke<void>("run_command_in_main", { commandId });
+}
+
+export function takePendingCommandRuns(): Promise<number[]> {
+  return invoke<number[]>("take_pending_command_runs");
 }
 
 export function getUpdateStatus(): Promise<UpdateStatus> {

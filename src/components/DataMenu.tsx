@@ -43,6 +43,7 @@ function backupCounts(summary: BackupSummary): string {
     formatCount(summary.notes, "note"),
     formatCount(summary.attachmentFiles, "stored file"),
     formatCount(summary.commands, "command"),
+    formatCount(summary.commandGroups, "command group"),
     formatCount(summary.commandRuns, "run"),
   ].join(", ");
 }
@@ -457,6 +458,12 @@ export function DataMenu() {
                 <dt className="text-on-surface-variant">Commands</dt>
                 <dd className="font-mono text-mono-sm text-on-surface tabular-nums">
                   {summary.commands}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-on-surface-variant">Command groups</dt>
+                <dd className="font-mono text-mono-sm text-on-surface tabular-nums">
+                  {summary.commandGroups}
                 </dd>
               </div>
               <div>

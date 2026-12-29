@@ -10,15 +10,16 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::db::{
-    self, attachments as attachments_db, clean_required, code_blocks, command_runs, notes,
-    projects, shell_commands, sticky_windows, templates, todos, validate_color, validate_language,
+    self, attachments as attachments_db, clean_required, code_blocks, command_groups, command_runs,
+    notes, projects, shell_commands, sticky_windows, templates, todos, validate_color,
+    validate_language,
 };
 use crate::encryption;
 use crate::error::{AppError, AppResult};
 use crate::files::attachments::unique_stored_path;
 use crate::models::{
-    Attachment, CodeBlock, Command, CommandRun, Note, NoteTemplate, Project, StickyWindowState,
-    Todo,
+    Attachment, CodeBlock, Command, CommandGroup, CommandRun, Note, NoteTemplate, Project,
+    StickyWindowState, Todo,
 };
 use crate::shell::normalize_env_vars;
 use crate::state::AppState;
@@ -119,6 +120,8 @@ pub struct BackupData {
     pub attachments: Vec<Attachment>,
     pub commands: Vec<Command>,
     #[serde(default)]
+    pub command_groups: Vec<CommandGroup>,
+    #[serde(default)]
     pub command_runs: Vec<CommandRun>,
     #[serde(default)]
     pub templates: Vec<NoteTemplate>,
@@ -148,6 +151,7 @@ pub struct BackupSummary {
     pub attachments: usize,
     pub attachment_files: usize,
     pub commands: usize,
+    pub command_groups: usize,
     pub command_runs: usize,
 }
 
@@ -163,6 +167,7 @@ fn summarize(backup: &BackupFile) -> BackupSummary {
         attachments: backup.data.attachments.len(),
         attachment_files: backup.files.len(),
         commands: backup.data.commands.len(),
+        command_groups: backup.data.command_groups.len(),
         command_runs: backup.data.command_runs.len(),
     }
 }
@@ -258,6 +263,7 @@ fn collect_backup(conn: &Connection, attachments_dir: &Path) -> AppResult<Backup
     let code_blocks = code_blocks::list_all(conn)?;
     let mut attachments = attachments_db::list_all(conn)?;
     let commands = shell_commands::list_all(conn)?;
+    let command_groups = command_groups::list_all(conn)?;
     let runs = command_runs::list_all(conn)?;
     let user_templates = templates::list_user(conn)?;
     let windows = sticky_windows::list_all(conn)?;
@@ -347,6 +353,7 @@ fn collect_backup(conn: &Connection, attachments_dir: &Path) -> AppResult<Backup
             code_blocks,
             attachments,
             commands,
+            command_groups,
             command_runs: runs,
             templates: user_templates,
             sticky_windows: windows,
@@ -675,6 +682,24 @@ fn validate_metadata(backup: &BackupFile) -> AppResult<()> {
         }
     }
 
+    let mut group_notes: HashMap<i64, i64> = HashMap::new();
+    for group in &backup.data.command_groups {
+        if group.id <= 0 || group_notes.insert(group.id, group.note_id).is_some() {
+            return Err(invalid(
+                "command group ids must be unique positive numbers.",
+            ));
+        }
+        if !note_ids.contains(&group.note_id) {
+            return Err(invalid(format!(
+                "command group {} refers to a note that is not in the backup.",
+                group.id
+            )));
+        }
+        require_text("Command group title", &group.title, 120)?;
+        require_timestamp("Command group created_at", &group.created_at)?;
+        require_timestamp("Command group updated_at", &group.updated_at)?;
+    }
+
     let mut command_ids = HashSet::new();
     for command in &backup.data.commands {
         if command.id <= 0 || !command_ids.insert(command.id) {
@@ -686,22 +711,64 @@ fn validate_metadata(backup: &BackupFile) -> AppResult<()> {
                 command.id
             )));
         }
+        if let Some(group_id) = command.group_id {
+            match group_notes.get(&group_id) {
+                Some(note_id) if *note_id == command.note_id => {}
+                Some(_) => {
+                    return Err(invalid(format!(
+                        "command {} refers to a command group from a different note.",
+                        command.id
+                    )));
+                }
+                None => {
+                    return Err(invalid(format!(
+                        "command {} refers to a command group that is not in the backup.",
+                        command.id
+                    )));
+                }
+            }
+        }
+        if command.group_order < 0 {
+            return Err(invalid(format!(
+                "command {} has a negative group order.",
+                command.id
+            )));
+        }
         check_text("Command title", &command.title, 120)?;
-        if !shell_commands::SHELLS.contains(&command.shell.as_str()) {
+        if !shell_commands::KINDS.contains(&command.kind.as_str()) {
             return Err(invalid(format!(
-                "command {} has an unsupported shell.",
+                "command {} has an unsupported kind.",
                 command.id
             )));
         }
-        check_text("WSL distribution", &command.wsl_distro, 120)?;
-        if command.shell == "wsl" && command.wsl_distro.trim().is_empty() {
-            return Err(invalid(format!(
-                "command {} is a WSL command without a distribution.",
-                command.id
-            )));
+        if command.kind == "app" {
+            require_text("Application path", &command.app_path, 1000)?;
+            check_text("Application icon", &command.app_icon, 262_144)?;
+            if !command.app_icon.trim().is_empty()
+                && !command.app_icon.starts_with("data:image/png;base64,")
+            {
+                return Err(invalid(format!(
+                    "command {} has an unsupported application icon.",
+                    command.id
+                )));
+            }
+        } else {
+            if !shell_commands::SHELLS.contains(&command.shell.as_str()) {
+                return Err(invalid(format!(
+                    "command {} has an unsupported shell.",
+                    command.id
+                )));
+            }
+            check_text("WSL distribution", &command.wsl_distro, 120)?;
+            if command.shell == "wsl" && command.wsl_distro.trim().is_empty() {
+                return Err(invalid(format!(
+                    "command {} is a WSL command without a distribution.",
+                    command.id
+                )));
+            }
+            require_text("Working folder", &command.cwd, 1000)?;
+            require_text("Command", &command.command_text, 8000)?;
         }
-        require_text("Working folder", &command.cwd, 1000)?;
-        require_text("Command", &command.command_text, 8000)?;
         normalize_env_vars(&command.env_vars).map_err(|error| invalid(error.to_string()))?;
         require_timestamp("Command created_at", &command.created_at)?;
         require_timestamp("Command updated_at", &command.updated_at)?;
@@ -727,21 +794,31 @@ fn validate_metadata(backup: &BackupFile) -> AppResult<()> {
             }
         }
         check_text("Command title", &run.title, 120)?;
-        if !shell_commands::SHELLS.contains(&run.shell.as_str()) {
+        if !shell_commands::KINDS.contains(&run.kind.as_str()) {
             return Err(invalid(format!(
-                "command run {} has an unsupported shell.",
+                "command run {} has an unsupported kind.",
                 run.id
             )));
         }
-        check_text("WSL distribution", &run.wsl_distro, 120)?;
-        if run.shell == "wsl" && run.wsl_distro.trim().is_empty() {
-            return Err(invalid(format!(
-                "command run {} is a WSL command without a distribution.",
-                run.id
-            )));
+        if run.kind == "app" {
+            require_text("Application path", &run.app_path, 1000)?;
+        } else {
+            if !shell_commands::SHELLS.contains(&run.shell.as_str()) {
+                return Err(invalid(format!(
+                    "command run {} has an unsupported shell.",
+                    run.id
+                )));
+            }
+            check_text("WSL distribution", &run.wsl_distro, 120)?;
+            if run.shell == "wsl" && run.wsl_distro.trim().is_empty() {
+                return Err(invalid(format!(
+                    "command run {} is a WSL command without a distribution.",
+                    run.id
+                )));
+            }
+            require_text("Working folder", &run.cwd, 1000)?;
+            require_text("Command", &run.command_text, 8000)?;
         }
-        require_text("Working folder", &run.cwd, 1000)?;
-        require_text("Command", &run.command_text, 8000)?;
         normalize_env_vars(&run.env_vars).map_err(|error| invalid(error.to_string()))?;
         if !command_runs::RUN_MODES.contains(&run.run_mode.as_str()) {
             return Err(invalid(format!(
@@ -853,7 +930,8 @@ fn has_any_rows(conn: &Connection) -> AppResult<bool> {
         "SELECT (SELECT COUNT(*) FROM projects) + (SELECT COUNT(*) FROM notes)
               + (SELECT COUNT(*) FROM todos) + (SELECT COUNT(*) FROM code_blocks)
               + (SELECT COUNT(*) FROM attachments) + (SELECT COUNT(*) FROM commands)
-              + (SELECT COUNT(*) FROM command_runs) + (SELECT COUNT(*) FROM sticky_windows)
+              + (SELECT COUNT(*) FROM command_groups) + (SELECT COUNT(*) FROM command_runs)
+              + (SELECT COUNT(*) FROM sticky_windows)
               + (SELECT COUNT(*) FROM note_templates WHERE builtin = 0)",
         [],
         |row| row.get(0),
@@ -958,6 +1036,7 @@ fn replace_all_rows(conn: &mut Connection, data: &BackupData) -> AppResult<()> {
         "DELETE FROM sticky_windows;
          DELETE FROM command_runs;
          DELETE FROM commands;
+         DELETE FROM command_groups;
          DELETE FROM attachments;
          DELETE FROM code_blocks;
          DELETE FROM todos;
@@ -1074,10 +1153,27 @@ fn replace_all_rows(conn: &mut Connection, data: &BackupData) -> AppResult<()> {
     }
     {
         let mut stmt = tx.prepare(
+            "INSERT INTO command_groups
+               (id, note_id, title, sort_order, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        for group in &data.command_groups {
+            stmt.execute(params![
+                group.id,
+                group.note_id,
+                group.title,
+                group.sort_order,
+                group.created_at,
+                group.updated_at
+            ])?;
+        }
+    }
+    {
+        let mut stmt = tx.prepare(
             "INSERT INTO commands
-               (id, note_id, title, shell, wsl_distro, cwd, command_text, env_vars, sort_order,
-                created_at, updated_at, show_on_sticky)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+               (id, note_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, app_icon,
+                env_vars, sort_order, created_at, updated_at, show_on_sticky, group_id, group_order)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
         )?;
         for command in &data.commands {
             let env_json = shell_commands::encode_env_vars(&command.env_vars)?;
@@ -1085,24 +1181,29 @@ fn replace_all_rows(conn: &mut Connection, data: &BackupData) -> AppResult<()> {
                 command.id,
                 command.note_id,
                 command.title,
+                command.kind,
                 command.shell,
                 command.wsl_distro,
                 command.cwd,
                 command.command_text,
+                command.app_path,
+                command.app_icon,
                 env_json,
                 command.sort_order,
                 command.created_at,
                 command.updated_at,
-                command.show_on_sticky
+                command.show_on_sticky,
+                command.group_id,
+                command.group_order
             ])?;
         }
     }
     {
         let mut stmt = tx.prepare(
             "INSERT INTO command_runs
-               (id, note_id, command_id, title, shell, wsl_distro, cwd, command_text, env_vars,
-                run_mode, status, started_at, ended_at, exit_code)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+               (id, note_id, command_id, title, kind, shell, wsl_distro, cwd, command_text, app_path,
+                env_vars, run_mode, status, started_at, ended_at, exit_code)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         )?;
         for run in &data.command_runs {
             let env_json = shell_commands::encode_env_vars(&run.env_vars)?;
@@ -1111,10 +1212,12 @@ fn replace_all_rows(conn: &mut Connection, data: &BackupData) -> AppResult<()> {
                 run.note_id,
                 run.command_id,
                 run.title,
+                run.kind,
                 run.shell,
                 run.wsl_distro,
                 run.cwd,
                 run.command_text,
+                run.app_path,
                 env_json,
                 run.run_mode,
                 run.status,
@@ -1266,8 +1369,8 @@ pub fn import_backup(
 mod tests {
     use super::*;
     use crate::db::{
-        attachments as attachments_db, code_blocks, command_runs, notes, open_in_memory, projects,
-        shell_commands, sticky_windows, templates, todos,
+        attachments as attachments_db, code_blocks, command_groups, command_runs, notes,
+        open_in_memory, projects, shell_commands, sticky_windows, templates, todos,
     };
     use crate::models::{EnvVar, StickyWindowState, TemplateCodeBlock, TemplateTodo};
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -1298,7 +1401,7 @@ mod tests {
         let dir = temp_dir(label);
         let attachments_dir = dir.join("attachments");
         fs::create_dir_all(&attachments_dir).expect("attachments dir");
-        let conn = open_in_memory().expect("in-memory database");
+        let mut conn = open_in_memory().expect("in-memory database");
 
         let project = projects::create(&conn, "Core API", "amber").expect("project");
         let second_project = projects::create(&conn, "Docs", "sage").expect("project");
@@ -1335,6 +1438,22 @@ mod tests {
             }],
         )
         .expect("command");
+        let group = command_groups::create(&conn, note.id, "WebMethod").expect("command group");
+        command_groups::set_command(&mut conn, command.id, Some(group.id))
+            .expect("group first command");
+        let second_command = shell_commands::create(
+            &conn,
+            note.id,
+            "Check API",
+            "powershell",
+            "",
+            "C:\\dev\\app",
+            "is",
+            &[],
+        )
+        .expect("second command");
+        command_groups::set_command(&mut conn, second_command.id, Some(group.id))
+            .expect("group second command");
         let run = command_runs::start(&conn, &command, "tab").expect("run");
         command_runs::finish(&conn, run.id, "completed", Some(0)).expect("finish run");
 
@@ -1443,7 +1562,8 @@ mod tests {
         assert_eq!(summary.code_blocks, 1);
         assert_eq!(summary.attachments, 2);
         assert_eq!(summary.attachment_files, 1);
-        assert_eq!(summary.commands, 1);
+        assert_eq!(summary.commands, 2);
+        assert_eq!(summary.command_groups, 1);
         assert_eq!(summary.command_runs, 1);
 
         let (mut fresh, fresh_dir) = fresh_profile("roundtrip-fresh");
@@ -1492,6 +1612,22 @@ mod tests {
         assert_eq!(
             shell_commands::list(&fresh).expect("commands"),
             shell_commands::list(&seeded.conn).expect("commands")
+        );
+        assert_eq!(
+            command_groups::list(&fresh).expect("command groups"),
+            command_groups::list(&seeded.conn).expect("command groups")
+        );
+        let imported_commands = shell_commands::list(&fresh).expect("commands");
+        assert_eq!(imported_commands.len(), 2);
+        assert!(imported_commands
+            .iter()
+            .all(|command| command.group_id == Some(imported_commands[0].group_id.unwrap())));
+        assert_eq!(
+            imported_commands
+                .iter()
+                .map(|command| command.group_order)
+                .collect::<Vec<_>>(),
+            vec![0, 1]
         );
         assert_eq!(
             command_runs::list_all(&fresh).expect("runs"),
@@ -1754,6 +1890,60 @@ mod tests {
                 "Working folder cannot be empty",
             ),
             (
+                "duplicate command group id",
+                Box::new(|value| {
+                    let first = value["data"]["commandGroups"][0].clone();
+                    value["data"]["commandGroups"]
+                        .as_array_mut()
+                        .expect("command groups")
+                        .push(first);
+                }),
+                "command group ids must be unique",
+            ),
+            (
+                "orphan command group",
+                Box::new(|value| {
+                    value["data"]["commandGroups"][0]["noteId"] = serde_json::json!(999);
+                }),
+                "command group 1 refers to a note that is not in the backup",
+            ),
+            (
+                "empty command group title",
+                Box::new(|value| {
+                    value["data"]["commandGroups"][0]["title"] = serde_json::json!("   ");
+                }),
+                "Command group title cannot be empty",
+            ),
+            (
+                "orphan command group reference",
+                Box::new(|value| {
+                    value["data"]["commands"][0]["groupId"] = serde_json::json!(999);
+                }),
+                "refers to a command group that is not in the backup",
+            ),
+            (
+                "command group from another note",
+                Box::new(|value| {
+                    let command_note = value["data"]["commands"][0]["noteId"].clone();
+                    let other_note = value["data"]["notes"]
+                        .as_array()
+                        .expect("notes")
+                        .iter()
+                        .find(|note| note["id"] != command_note)
+                        .expect("other note")["id"]
+                        .clone();
+                    value["data"]["commands"][0]["noteId"] = other_note;
+                }),
+                "refers to a command group from a different note",
+            ),
+            (
+                "negative command group order",
+                Box::new(|value| {
+                    value["data"]["commands"][0]["groupOrder"] = serde_json::json!(-1);
+                }),
+                "has a negative group order",
+            ),
+            (
                 "invalid command env var key",
                 Box::new(|value| {
                     value["data"]["commands"][0]["envVars"] =
@@ -1844,6 +2034,15 @@ mod tests {
                 row.as_object_mut().expect(key).remove("showOnSticky");
             }
         }
+        older["data"]
+            .as_object_mut()
+            .expect("data")
+            .remove("commandGroups");
+        for command in older["data"]["commands"].as_array_mut().expect("commands") {
+            let object = command.as_object_mut().expect("command");
+            object.remove("groupId");
+            object.remove("groupOrder");
+        }
         let (mut fresh, dir) = fresh_profile("older-schema-target");
         import_from_bytes(
             &mut fresh,
@@ -1886,6 +2085,16 @@ mod tests {
             .expect("commands")
             .iter()
             .all(|command| command.show_on_sticky));
+        assert!(
+            command_groups::list(&fresh)
+                .expect("command groups")
+                .is_empty(),
+            "older backups without command groups import without groups"
+        );
+        assert!(shell_commands::list(&fresh)
+            .expect("commands")
+            .iter()
+            .all(|command| command.group_id.is_none() && command.group_order == 0));
 
         let mut zero = original.clone();
         zero["schemaVersion"] = serde_json::json!(0);

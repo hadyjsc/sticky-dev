@@ -28,15 +28,20 @@ function makeCommand(overrides: Partial<Command> = {}): Command {
     id: 1,
     noteId: 1,
     title: "Echo greeting",
+    kind: "shell",
     shell: "powershell",
     wslDistro: "",
     cwd: "C:\\work",
     commandText: "Write-Output 'hello'",
+    appPath: "",
+    appIcon: "",
     envVars: [],
     sortOrder: 0,
     createdAt: "2026-01-01T00:00:00Z",
     updatedAt: "2026-01-01T00:00:00Z",
     showOnSticky: true,
+    groupId: null,
+    groupOrder: 0,
     ...overrides,
   };
 }
@@ -201,5 +206,47 @@ describe("RunCommandDialog", () => {
     renderDialog({ command: null });
     expect(screen.queryByRole("heading", { name: "Run this command?" })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("shows application details and launch wording for app commands", async () => {
+    const user = userEvent.setup();
+    const { props } = renderDialog({
+      mode: "app",
+      command: makeCommand({
+        title: "Open editor",
+        kind: "app",
+        shell: "",
+        wslDistro: "",
+        cwd: "",
+        commandText: "C:\\Apps\\Code.exe",
+        appPath: "C:\\Apps\\Code.exe",
+        appIcon: "data:image/png;base64,iVBORw0KGgo=",
+        envVars: [{ key: "API_URL", value: "https://localhost:8443" }],
+      }),
+    });
+
+    expect(
+      screen.getByRole("alertdialog", { name: "Launch this application?" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("C:\\Apps\\Code.exe")).toBeInTheDocument();
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(screen.queryByText("powershell")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The application opens outside StickyDev from its saved path. The note stays open.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Passed to the application process.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Skip this dialog when you click Launch in this note. Applications still never start on their own.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      document.querySelector('img[src="data:image/png;base64,iVBORw0KGgo="]'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Launch/ }));
+    expect(props.onConfirm).toHaveBeenCalledTimes(1);
   });
 });

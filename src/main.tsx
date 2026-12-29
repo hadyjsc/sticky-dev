@@ -16,6 +16,7 @@ import "@xterm/xterm/css/xterm.css";
 import "./styles/index.css";
 
 import App from "./App";
+import { CommandRunBridge } from "./components/CommandRunBridge";
 import QuickCaptureApp from "./components/QuickCaptureApp";
 import StickyApp from "./components/StickyApp";
 import { disableContextMenu } from "./lib/contextMenu";
@@ -58,6 +59,7 @@ createRoot(container).render(
           <StickyApp />
         ) : (
           <TerminalProvider>
+            <CommandRunBridge />
             <App />
           </TerminalProvider>
         )}

@@ -34,10 +34,12 @@ function makeRun(overrides: Partial<CommandRun> = {}): CommandRun {
     noteId: 7,
     commandId: 3,
     title: "Deploy API",
+    kind: "shell",
     shell: "wsl",
     wslDistro: "Ubuntu",
     cwd: "/srv/app",
     commandText: "docker compose up",
+    appPath: "",
     envVars: [{ key: "API_URL", value: "https://staging.local" }],
     runMode: "tab",
     status: "completed",
@@ -100,7 +102,7 @@ describe("CommandHistoryDialog", () => {
     expect(await screen.findByText("Deploy API")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "3 runs recorded, newest first. New window runs do not report an exit code.",
+        "3 runs recorded, newest first. New window and application runs do not report an exit code.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("WSL · Ubuntu")).toBeInTheDocument();
@@ -132,5 +134,40 @@ describe("CommandHistoryDialog", () => {
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(listMock).toHaveBeenCalledTimes(2);
     expect(await screen.findByText("No runs recorded yet")).toBeInTheDocument();
+  });
+
+  it("shows application runs with their path and unavailable exit code", async () => {
+    listMock.mockResolvedValue([
+      makeRun({
+        id: 4,
+        title: "",
+        kind: "app",
+        shell: "",
+        wslDistro: "",
+        cwd: "",
+        commandText: "C:\\Apps\\Code.exe",
+        appPath: "C:\\Apps\\Code.exe",
+        envVars: [],
+        runMode: "app",
+        status: "launched",
+        endedAt: null,
+        exitCode: null,
+      }),
+    ]);
+
+    render(<CommandHistoryDialog open note={note} onClose={vi.fn()} />);
+
+    expect(await screen.findByText("Code")).toBeInTheDocument();
+    expect(screen.getByText("app")).toBeInTheDocument();
+    expect(screen.getAllByText("Application").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("Launched")).toBeInTheDocument();
+    expect(screen.getByText("C:\\Apps\\Code.exe")).toBeInTheDocument();
+    expect(screen.getByText("Opened outside StickyDev")).toBeInTheDocument();
+    expect(screen.getByText("Exit code unavailable for applications")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "1 run recorded, newest first. New window and application runs do not report an exit code.",
+      ),
+    ).toBeInTheDocument();
   });
 });

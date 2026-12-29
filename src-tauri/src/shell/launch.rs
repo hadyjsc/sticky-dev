@@ -57,6 +57,11 @@ pub async fn run_command_in_new_window(
         let conn = state.conn()?;
         shell_commands::get(&conn, command_id)?
     };
+    if command.kind == "app" {
+        return Err(AppError::Validation(
+            "Application commands cannot run in a shell window.".to_owned(),
+        ));
+    }
     let spec = CommandSpec {
         shell: command.shell.clone(),
         wsl_distro: command.wsl_distro.clone(),

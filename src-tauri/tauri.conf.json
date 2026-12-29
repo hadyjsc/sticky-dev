@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "StickyDev",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "identifier": "dev.stickydev.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -46,8 +46,10 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI2RkREQjMwRTcwNjVCOUUKUldTZVd3Ym5NTnY5dHNXU0tuUWxUeno0ZWNyTDNuYmtaMXVEUld3VTZ5Q2ZseEtRTTcyWFF6L0wK",
-      "endpoints": [],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY5NEYwMTc0QkZGQjJCMTgKUldRWUsvdS9kQUZQYVhNYkhzY0trY2cwNTROWDVtaE02WXFwbE03SllFOEJ3V01UKzhGSFc5N0EK",
+      "endpoints": [
+        "https://github.com/hadyjsc/sticky-dev/releases/latest/download/latest.json"
+      ],
       "requireSignedVersion": true,
       "windows": {
         "installMode": "passive"

@@ -6,8 +6,8 @@ use tauri::{AppHandle, Emitter, State, WebviewWindow};
 use crate::error::{AppError, AppResult};
 use crate::files::attachments::cleanup_managed_files;
 use crate::models::{
-    CodeBlock, Command, CommandRun, EnvVar, Note, NoteTemplate, Project, TemplateCodeBlock,
-    TemplateTodo, Todo, TrashData, WorkspaceData,
+    CodeBlock, Command, CommandGroup, CommandRun, EnvVar, Note, NoteTemplate, Project,
+    TemplateCodeBlock, TemplateTodo, Todo, TrashData, WorkspaceData,
 };
 use crate::settings::Settings;
 use crate::state::AppState;
@@ -15,8 +15,8 @@ use crate::sticky;
 use crate::terminal;
 
 use super::{
-    attachments as attachments_db, code_blocks, command_runs, notes, projects, shell_commands,
-    templates, todos, trash,
+    attachments as attachments_db, code_blocks, command_groups, command_runs, notes, projects,
+    shell_commands, templates, todos, trash,
 };
 
 const WORKSPACE_CHANGED_EVENT: &str = "workspace-changed";
@@ -58,6 +58,7 @@ pub fn bootstrap(state: State<'_, AppState>) -> AppResult<WorkspaceData> {
         code_blocks: code_blocks::list(&conn)?,
         attachments: attachments_db::list(&conn)?,
         commands: shell_commands::list(&conn)?,
+        command_groups: command_groups::list(&conn)?,
         templates: templates::list(&conn)?,
         settings: state.settings()?,
         available_shells: crate::shell::available_shells()
@@ -119,7 +120,12 @@ pub fn reorder_projects(state: State<'_, AppState>, ordered_ids: Vec<i64>) -> Ap
 }
 
 #[tauri::command]
-pub fn delete_project(app: AppHandle, state: State<'_, AppState>, id: i64) -> AppResult<()> {
+pub fn delete_project(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: i64,
+) -> AppResult<()> {
     let note_ids = {
         let mut conn = state.conn()?;
         let note_ids: HashSet<i64> = notes::list(&conn)?
@@ -130,6 +136,9 @@ pub fn delete_project(app: AppHandle, state: State<'_, AppState>, id: i64) -> Ap
         projects::soft_delete(&mut conn, id)?;
         note_ids
     };
+    for note_id in &note_ids {
+        emit_workspace_changed(&app, &window, "note", Some(*note_id));
+    }
     terminal::stop_for_notes(&app, &state, &note_ids);
     sticky::close_for_notes(&app, &note_ids);
     Ok(())
@@ -191,11 +200,17 @@ pub fn move_note(
 }
 
 #[tauri::command]
-pub fn delete_note(app: AppHandle, state: State<'_, AppState>, id: i64) -> AppResult<()> {
+pub fn delete_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: i64,
+) -> AppResult<()> {
     {
         let conn = state.conn()?;
         notes::soft_delete(&conn, id)?;
     }
+    emit_workspace_changed(&app, &window, "note", Some(id));
     let note_ids = HashSet::from([id]);
     terminal::stop_for_notes(&app, &state, &note_ids);
     sticky::close_for_notes(&app, &note_ids);
@@ -509,23 +524,32 @@ pub fn create_command(
     state: State<'_, AppState>,
     note_id: i64,
     title: String,
+    kind: Option<String>,
     shell: String,
     wsl_distro: String,
     cwd: String,
     command_text: String,
+    app_path: String,
+    app_icon: String,
     env_vars: Vec<EnvVar>,
 ) -> AppResult<Command> {
+    let kind = kind.unwrap_or_else(|| "shell".to_owned());
     let command = {
         let conn = state.conn()?;
-        shell_commands::create(
+        shell_commands::create_with_fields(
             &conn,
             note_id,
-            &title,
-            &shell,
-            &wsl_distro,
-            &cwd,
-            &command_text,
-            &env_vars,
+            &shell_commands::CommandFields {
+                title: &title,
+                kind: &kind,
+                shell: &shell,
+                wsl_distro: &wsl_distro,
+                cwd: &cwd,
+                command_text: &command_text,
+                app_path: &app_path,
+                app_icon: &app_icon,
+                env_vars: &env_vars,
+            },
         )?
     };
     emit_workspace_changed(&app, &window, "commands", Some(note_id));
@@ -540,29 +564,118 @@ pub fn update_command(
     state: State<'_, AppState>,
     id: i64,
     title: Option<String>,
+    kind: Option<String>,
     shell: Option<String>,
     wsl_distro: Option<String>,
     cwd: Option<String>,
     command_text: Option<String>,
+    app_path: Option<String>,
+    app_icon: Option<String>,
     env_vars: Option<Vec<EnvVar>>,
     show_on_sticky: Option<bool>,
 ) -> AppResult<Command> {
     let command = {
         let conn = state.conn()?;
-        shell_commands::update(
-            &conn,
-            id,
-            title.as_deref(),
-            shell.as_deref(),
-            wsl_distro.as_deref(),
-            cwd.as_deref(),
-            command_text.as_deref(),
-            env_vars.as_deref(),
-            show_on_sticky,
-        )?
+        let current = shell_commands::get(&conn, id)?;
+        let env_vars = env_vars.unwrap_or(current.env_vars);
+        let fields = shell_commands::CommandFields {
+            title: title.as_deref().unwrap_or(&current.title),
+            kind: kind.as_deref().unwrap_or(&current.kind),
+            shell: shell.as_deref().unwrap_or(&current.shell),
+            wsl_distro: wsl_distro.as_deref().unwrap_or(&current.wsl_distro),
+            cwd: cwd.as_deref().unwrap_or(&current.cwd),
+            command_text: command_text.as_deref().unwrap_or(&current.command_text),
+            app_path: app_path.as_deref().unwrap_or(&current.app_path),
+            app_icon: app_icon.as_deref().unwrap_or(&current.app_icon),
+            env_vars: &env_vars,
+        };
+        shell_commands::update_with_fields(&conn, id, &fields, show_on_sticky)?
     };
     emit_workspace_changed(&app, &window, "commands", Some(command.note_id));
     Ok(command)
+}
+
+#[tauri::command]
+pub fn create_command_group(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    note_id: i64,
+    title: String,
+) -> AppResult<CommandGroup> {
+    let group = {
+        let conn = state.conn()?;
+        command_groups::create(&conn, note_id, &title)?
+    };
+    emit_workspace_changed(&app, &window, "commands", Some(note_id));
+    Ok(group)
+}
+
+#[tauri::command]
+pub fn update_command_group(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: i64,
+    title: String,
+) -> AppResult<CommandGroup> {
+    let group = {
+        let conn = state.conn()?;
+        command_groups::update(&conn, id, &title)?
+    };
+    emit_workspace_changed(&app, &window, "commands", Some(group.note_id));
+    Ok(group)
+}
+
+#[tauri::command]
+pub fn delete_command_group(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    id: i64,
+) -> AppResult<()> {
+    let note_id = {
+        let mut conn = state.conn()?;
+        let note_id = command_groups::get(&conn, id)?.note_id;
+        command_groups::delete(&mut conn, id)?;
+        note_id
+    };
+    emit_workspace_changed(&app, &window, "commands", Some(note_id));
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_command_group(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    command_id: i64,
+    group_id: Option<i64>,
+) -> AppResult<Command> {
+    let command = {
+        let mut conn = state.conn()?;
+        command_groups::set_command(&mut conn, command_id, group_id)?
+    };
+    emit_workspace_changed(&app, &window, "commands", Some(command.note_id));
+    Ok(command)
+}
+
+#[tauri::command]
+pub fn reorder_group_commands(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    group_id: i64,
+    ordered_ids: Vec<i64>,
+) -> AppResult<()> {
+    let note_id = {
+        let mut conn = state.conn()?;
+        let note_id = command_groups::get(&conn, group_id)?.note_id;
+        command_groups::reorder(&mut conn, group_id, &ordered_ids)?;
+        note_id
+    };
+    emit_workspace_changed(&app, &window, "commands", Some(note_id));
+    Ok(())
 }
 
 #[tauri::command]

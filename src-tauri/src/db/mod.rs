@@ -1,5 +1,6 @@
 pub mod attachments;
 pub mod code_blocks;
+pub mod command_groups;
 pub mod command_runs;
 pub mod commands;
 pub mod notes;
@@ -66,6 +67,12 @@ const MIGRATIONS: &[(u32, &str)] = &[
     (
         9,
         include_str!("../../migrations/0009_sticky_visibility.sql"),
+    ),
+    (10, include_str!("../../migrations/0010_command_groups.sql")),
+    (11, include_str!("../../migrations/0011_app_commands.sql")),
+    (
+        12,
+        include_str!("../../migrations/0012_repair_app_command_constraints.sql"),
     ),
 ];
 
@@ -321,6 +328,71 @@ mod tests {
     }
 
     #[test]
+    fn v12_repair_accepts_app_commands_and_app_runs_on_a_legacy_v11_database() {
+        let dir = temp_dir("legacy-v11");
+        let db_path = dir.join("stickydev.db");
+        fs::copy(fixture_path("v8.db"), &db_path).expect("copy fixture");
+        let legacy = Connection::open(&db_path).expect("raw open");
+        legacy
+            .execute_batch(
+                "PRAGMA foreign_keys = OFF;
+                 CREATE TABLE IF NOT EXISTS command_groups (
+                   id INTEGER PRIMARY KEY AUTOINCREMENT,
+                   note_id INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+                   title TEXT NOT NULL,
+                   sort_order INTEGER NOT NULL DEFAULT 0,
+                   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                 );
+                 ALTER TABLE commands ADD COLUMN show_on_sticky INTEGER NOT NULL DEFAULT 1 CHECK (show_on_sticky IN (0, 1));
+                 ALTER TABLE commands ADD COLUMN group_id INTEGER REFERENCES command_groups(id) ON DELETE SET NULL;
+                 ALTER TABLE commands ADD COLUMN group_order INTEGER NOT NULL DEFAULT 0;
+                 ALTER TABLE commands ADD COLUMN kind TEXT NOT NULL DEFAULT 'shell' CHECK (kind IN ('shell', 'app'));
+                 ALTER TABLE commands ADD COLUMN app_path TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE commands ADD COLUMN app_icon TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE command_runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'shell' CHECK (kind IN ('shell', 'app'));
+                 ALTER TABLE command_runs ADD COLUMN app_path TEXT NOT NULL DEFAULT '';
+                 PRAGMA user_version = 11;",
+            )
+            .expect("legacy v11 schema");
+        assert!(
+            legacy
+                .execute(
+                    "INSERT INTO commands (note_id, title, shell, cwd, command_text) VALUES (1, 'App', '', '', 'C:\\\\Apps\\\\tool.exe')",
+                    [],
+                )
+                .is_err(),
+            "legacy schema should still reject an app command"
+        );
+        drop(legacy);
+
+        let conn = open(&db_path).expect("upgrade legacy v11 database");
+        assert_eq!(user_version(&conn).expect("version"), latest_version());
+        let project = projects::create(&conn, "Core API", "amber").expect("project");
+        let note = notes::create(&conn, project.id).expect("note");
+        conn.execute(
+            "INSERT INTO commands (note_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, app_icon)
+             VALUES (?1, 'Open editor', 'app', '', '', '', 'C:\\\\Apps\\\\Code.exe', 'C:\\\\Apps\\\\Code.exe', 'data:image/png;base64,iVBORw0KGgo=')",
+            [note.id],
+        )
+        .expect("app command insert");
+        let command_id: i64 = conn
+            .query_row(
+                "SELECT id FROM commands WHERE title = 'Open editor'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("app command id");
+        conn.execute(
+            "INSERT INTO command_runs (note_id, command_id, title, kind, shell, wsl_distro, cwd, command_text, app_path, run_mode, status)
+             VALUES (?1, ?2, 'Open editor', 'app', '', '', '', 'C:\\\\Apps\\\\Code.exe', 'C:\\\\Apps\\\\Code.exe', 'app', 'launched')",
+            rusqlite::params![note.id, command_id],
+        )
+        .expect("app run insert");
+        verify_database(&conn).expect("integrity after repair");
+    }
+
+    #[test]
     fn migration_creates_core_tables_and_sets_version() {
         let conn = open_in_memory().expect("in-memory database");
         let version: i64 = conn
@@ -340,6 +412,13 @@ mod tests {
             ("code_blocks", "show_on_sticky"),
             ("attachments", "show_on_sticky"),
             ("commands", "show_on_sticky"),
+            ("commands", "group_id"),
+            ("commands", "group_order"),
+            ("commands", "kind"),
+            ("commands", "app_path"),
+            ("commands", "app_icon"),
+            ("command_runs", "kind"),
+            ("command_runs", "app_path"),
         ] {
             let has_column: bool = conn
                 .query_row(
@@ -360,6 +439,7 @@ mod tests {
             "code_blocks",
             "attachments",
             "commands",
+            "command_groups",
             "command_runs",
             "sticky_windows",
             "note_templates",
@@ -577,6 +657,26 @@ mod tests {
                     "{name}: existing {table} rows default to visible on sticky"
                 );
             }
+            let (group_id, group_order): (Option<i64>, i64) = conn
+                .query_row(
+                    "SELECT group_id, group_order FROM commands WHERE id = 1",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("command 1 group columns");
+            assert_eq!(
+                group_id, None,
+                "{name}: existing commands start outside groups"
+            );
+            assert_eq!(
+                group_order, 0,
+                "{name}: existing commands start with group order 0"
+            );
+            assert_eq!(
+                table_count(&conn, "command_groups"),
+                0,
+                "{name}: upgraded fixtures start with no command groups"
+            );
             let env_json: String = conn
                 .query_row("SELECT env_vars FROM commands WHERE id = 1", [], |row| {
                     row.get(0)

@@ -6,6 +6,10 @@ fn default_show_on_sticky() -> bool {
     true
 }
 
+fn default_command_kind() -> String {
+    "shell".to_owned()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -94,14 +98,31 @@ pub struct EnvVar {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct CommandGroup {
+    pub id: i64,
+    pub note_id: i64,
+    pub title: String,
+    pub sort_order: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Command {
     pub id: i64,
     pub note_id: i64,
     pub title: String,
+    #[serde(default = "default_command_kind")]
+    pub kind: String,
     pub shell: String,
     pub wsl_distro: String,
     pub cwd: String,
     pub command_text: String,
+    #[serde(default)]
+    pub app_path: String,
+    #[serde(default)]
+    pub app_icon: String,
     #[serde(default)]
     pub env_vars: Vec<EnvVar>,
     pub sort_order: i64,
@@ -109,6 +130,10 @@ pub struct Command {
     pub updated_at: String,
     #[serde(default = "default_show_on_sticky")]
     pub show_on_sticky: bool,
+    #[serde(default)]
+    pub group_id: Option<i64>,
+    #[serde(default)]
+    pub group_order: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -118,10 +143,14 @@ pub struct CommandRun {
     pub note_id: i64,
     pub command_id: Option<i64>,
     pub title: String,
+    #[serde(default = "default_command_kind")]
+    pub kind: String,
     pub shell: String,
     pub wsl_distro: String,
     pub cwd: String,
     pub command_text: String,
+    #[serde(default)]
+    pub app_path: String,
     pub env_vars: Vec<EnvVar>,
     pub run_mode: String,
     pub status: String,
@@ -186,6 +215,7 @@ pub struct WorkspaceData {
     pub code_blocks: Vec<CodeBlock>,
     pub attachments: Vec<Attachment>,
     pub commands: Vec<Command>,
+    pub command_groups: Vec<CommandGroup>,
     pub templates: Vec<NoteTemplate>,
     pub settings: Settings,
     pub available_shells: Vec<String>,

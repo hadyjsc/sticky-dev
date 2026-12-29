@@ -2,6 +2,9 @@ export const IS_MAC =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 
+export const IS_WINDOWS =
+  typeof navigator !== "undefined" && /Win/i.test(navigator.platform || navigator.userAgent);
+
 export const SHORTCUTS = {
   search: IS_MAC ? "⌘K" : "Ctrl+K",
   newNote: IS_MAC ? "⌘N" : "Ctrl+N",

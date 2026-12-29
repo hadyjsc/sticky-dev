@@ -2,7 +2,7 @@
 
 StickyDev is a desktop sticky-notes and project manager for developers, built with Tauri 2, React 19, TypeScript, and SQLite. It targets Windows 10/11, macOS, and Linux, with shell choices that follow the host platform.
 
-Organize work into projects and notes, write long-form rich-text notes with in-content checklists and separate tracked todo checklists, attach and preview files, store highlighted code snippets, and run saved commands in an embedded terminal dock, a new window, or WSL on Windows. Commands never start on their own: every run needs an explicit click and, until the note is trusted, a confirmation dialog that shows the command, folder, and environment variables.
+Organize work into projects and notes, write long-form rich-text notes with in-content checklists and separate tracked todo checklists, attach and preview files, store highlighted code snippets, and run saved commands or ordered command groups in an embedded terminal dock, a new window, or WSL on Windows, or attach installed system applications and launch them with their icons. Commands, groups, and applications never start on their own: every run needs an explicit click and, until the note is trusted, a confirmation dialog that shows the command details or every group step in order.
 
 ## Features
 
@@ -12,19 +12,21 @@ Organize work into projects and notes, write long-form rich-text notes with in-c
 - **Search and move.** Filter the selected project's notes as you type across titles, note content, todo text, code titles, languages and text, command titles, folders and text, and attachment names. Global quick search (`Ctrl+K`) finds projects, notes, note content, and todos. Move a note and everything inside it to another project from the note header.
 - **Code snippets.** Add language-tagged code blocks with an optional title, Shiki syntax highlighting, a collapse toggle, a copy button, and drag or keyboard reorder. Languages include TypeScript, JavaScript, Bash, PowerShell, SQL, JSON, Rust, Python, Markdown, HTML, CSS, YAML, TOML, C#, C++, Java, Go, Dockerfile, and plain text.
 - **Attachments and viewers.** Copy a file into StickyDev storage or link a file in place. Types are detected from magic bytes with an extension fallback. Images have zoom from 10% to 400%, Fit, and Actual size controls; PDFs render with pdf.js; Markdown, plain text, and code render with Shiki highlighting; CSV files render as tables with comma, semicolon, tab, and pipe delimiter sniffing; other files can open with the system default app. Display names can be renamed without touching the file on disk, linked files can be relinked after a move, and attachments can be reordered.
-- **Saved commands.** Store a command with an optional title, a shell (`powershell`, `cmd`, `wsl`, `bash`, or `zsh`), a WSL distribution when needed, a working folder, per-command environment variables, and command text. Windows offers PowerShell, cmd, and WSL; macOS and Linux offer Bash and Zsh. Existing commands with a shell unavailable on the current platform stay editable and show a clear error if run.
-- **Two run targets.** Run a command in an embedded terminal dock tab or in a new window. The command title names the tab and new window when set. On Windows, new-window runs use Windows Terminal first and fall back to a detached console. On macOS they open Terminal; on Linux StickyDev tries `$TERMINAL` and common terminal emulators in order.
+- **Saved commands.** Store a shell command with an optional title, a shell (`powershell`, `cmd`, `wsl`, `bash`, or `zsh`), a WSL distribution when needed, a working folder, per-command environment variables, and command text. Windows offers PowerShell, cmd, and WSL; macOS and Linux offer Bash and Zsh. Existing commands with a shell unavailable on the current platform stay editable and show a clear error if run.
+- **Installed applications.** Add an application command by picking an installed app from a searchable list instead of typing a shell command. StickyDev lists Start Menu shortcuts on Windows, `.app` bundles on macOS, and `.desktop` entries on Linux, stores the app path and a PNG icon with the note, and shows the icon in the command list, sticky windows, and run dialogs. Use **Browse** to pick an application that is not in the list. Launch opens the application through the operating system's default open handler, the same way it opens from the desktop or Finder, and the saved path is validated again first. Environment variables are passed to the application process.
+- **Command groups.** Create named groups per note and order saved commands as numbered steps inside each group. Running a group opens a terminal tab or new window for each shell step in order and launches application steps outside StickyDev, waiting for the previous terminal, window, or launch to finish opening before starting the next step. If a step fails to open, later steps do not start and already-opened terminals, windows, or applications stay open. An all-application group shows a single Launch button. A command belongs to at most one group, and deleting a group moves its commands back to ungrouped commands.
+- **Run targets.** Run a shell command or group step in an embedded terminal dock tab or in a new window, or launch an installed application outside StickyDev. The command title names the tab and new window when set. On Windows, new-window runs use Windows Terminal first and fall back to a detached console. On macOS they open Terminal; on Linux StickyDev tries `$TERMINAL` and common terminal emulators in order.
 - **WSL support.** List installed distributions, convert Windows folders to WSL paths, run commands inside the selected distribution, and forward environment variables through `WSLENV`. WSL commands can be stored and backed up on any platform but only run on Windows.
 - **Terminal dock.** Multiple PTY tabs run in xterm.js with Stop, Restart, close, preserved scrollback when collapsed, and font size and scrollback from Settings. The toolbar provides literal case-insensitive search (`Ctrl+F`, next and previous match, match count, and a no-match state), Copy selection, Clear, and font size controls from 9 to 24 points.
-- **Command history.** Each note lists its command runs newest first with title, shell and distribution, working folder, command text, environment snapshot, run mode, status, timestamps, and exit code. Embedded runs report completed, failed, or stopped; new-window runs report launched or failed and have no exit code.
-- **Floating sticky notes.** Open up to 20 frameless, always-on-top windows per note with rich rendered note content, todos, code snippets, attachments, commands, a pin toggle, native dragging, a resize grip, and buttons to focus or reopen the main window or dock the note back. Each sticky window hides its section headings and shows the note content, then only the items enabled with the eye toggle in the main window: todos, code snippets, attachments, and commands. New items are shown by default, an eye-off icon hides the item from sticky windows, and an empty state explains when every item is hidden. Attachments appear as compact name, icon, and size rows; commands show a title or first line with a shell badge. Note content keeps headings, inline formatting, lists, read-only checklists with their checked state, safe links, and tables, and wide tables scroll horizontally within the sticky window. Each slot remembers its position, size, and pin state. Edits sync live with the main window. The pin button uses an outlined icon when unpinned and a filled icon when pinned.
+- **Command history.** Each note lists its command runs newest first with title, shell and distribution or application path, working folder, command text, environment snapshot, run mode, status, timestamps, and exit code. Embedded runs report completed, failed, or stopped; new-window runs report launched or failed and have no exit code; application runs report launched or failed and have no exit code.
+- **Floating sticky notes.** Open up to 20 frameless, always-on-top windows per note with rich rendered note content, todos, code snippets, attachments, commands, a pin toggle, native dragging, a resize grip, and buttons to focus or reopen the main window or dock the note back. Each sticky window hides its section headings and shows the note content, then only the items enabled with the eye toggle in the main window: todos, code snippets, attachments, and commands. New items are shown by default, an eye-off icon hides the item from sticky windows, and an empty state explains when every item is hidden. Attachments appear as compact name, icon, and size rows; commands show a title or first line with a shell badge, and application commands show their stored icon and an `app` badge with a Launch button. Note content keeps headings, inline formatting, lists, read-only checklists with their checked state, safe links, and tables, and wide tables scroll horizontally within the sticky window. Each slot remembers its position, size, and pin state. Edits sync live with the main window. The pin button uses an outlined icon when unpinned and a filled icon when pinned.
 - **Tray and quick capture.** The tray menu offers New note, Quick capture, Open StickyDev, and Quit. Closing the main window keeps StickyDev in the tray. Quick capture is a small frameless window that remembers the selected project, accepts a title and an optional first todo, saves with `Ctrl+Enter`, and hides with `Esc`. An opt-in global shortcut (`Ctrl+Alt+N` on Windows and Linux, `Cmd+Option+N` on macOS) opens it from any app.
 - **Archive and templates.** Archive notes from the note header to hide them from projects, counts, and search without deleting them. Restore or delete archived notes under Data > Archived notes. Save a note's title, note content, todos, and code snippets as a custom template, or start from the built-in Bug investigation, Meeting notes, and Release checklist templates.
 - **Recently deleted.** Deleting projects and notes moves them to Recently deleted. Restore them with their contents or delete permanently after confirmation. Stored copies of attachments are removed only on permanent delete.
-- **Encrypted backups.** **Export encrypted backup…** validates a passphrase (at least 8 characters and at most 1024 bytes, entered twice), flushes pending edits, and writes a `.stn` file with a default name of `stickydev-backup-YYYY-MM-DD.stn`. The file contains the full validated backup payload: the workspace, copied attachment files, environment variables, run history, custom templates, and sticky window state, encrypted with Argon2id and ChaCha20-Poly1305. **Import backup…** accepts `.stn` encrypted backups and legacy `.json` or `.sdev` backups, detects encrypted contents, asks for the passphrase, decrypts and validates in memory, shows a summary, takes a `pre-import` snapshot, and replaces the workspace only after confirmation. The passphrase is never stored or logged and cannot be recovered. Plain JSON export is no longer offered.
+- **Encrypted backups.** **Export encrypted backup…** validates a passphrase (at least 8 characters and at most 1024 bytes, entered twice), flushes pending edits, and writes a `.stn` file with a default name of `stickydev-backup-YYYY-MM-DD.stn`. The file contains the full validated backup payload: the workspace, command groups and their step order, installed application paths and icons, copied attachment files, environment variables, run history, custom templates, and sticky window state, encrypted with Argon2id and ChaCha20-Poly1305. **Import backup…** accepts `.stn` encrypted backups and legacy `.json` or `.sdev` backups, detects encrypted contents, asks for the passphrase, decrypts and validates in memory, shows a summary, takes a `pre-import` snapshot, and replaces the workspace only after confirmation. The passphrase is never stored or logged and cannot be recovered. Plain JSON export is no longer offered.
 - **Safe migrations and local data.** Migrations run in single transactions after a snapshot, with integrity and foreign-key checks and automatic restore on failure. The Data menu can open StickyDev's own data folder. See "Data location and safety".
 - **Settings.** Configure the light theme palette (Amber, Sage, Cobalt, Rose, Violet, or Slate), terminal font size (9 to 24), scrollback (500 to 50000 lines), default shell, default working folder, whether new sticky notes start always on top, and whether the global capture shortcut is enabled. The dialog also shows the version and update status.
-- **Signed updates.** Release builds sign the Windows installers and publish updater signatures with `latest.json`. StickyDev checks on startup when configured, shows release notes and staged confirmations before downloading and installing, reports progress and errors, and writes a `pre-update` snapshot before launching the installer.
+- **Signed updates.** Release builds embed the updater public key and check the latest GitHub release manifest (`latest.json`) at `https://github.com/hadyjsc/sticky-dev/releases/latest/download/latest.json`. The startup check is silent when it fails, shows release notes and staged confirmations before downloading and installing, reports progress and errors, and writes a `pre-update` snapshot before launching the installer. Development runs use the same endpoint and key with the `dev.stickydev.desktop.dev` identifier.
 - **Themes and accessibility.** Dark, light, and high contrast themes cycle from the app bar and sync to sticky windows. The light theme supports six overall palettes chosen in Settings: Amber, Sage, Cobalt, Rose, Violet, and Slate; dark and high contrast keep their own palettes. High contrast uses a black background, white text, bright amber focus accents, strong borders, dedicated syntax highlighting, and a high-luminance terminal palette. System `prefers-contrast: more` and `forced-colors: active` preferences are honored. Data and project action menus support arrow keys, Home, End, Escape, and Tab, and the keyboard shortcuts dialog opens with `?`.
 - **Safe links and keyboard shortcuts.** `http`, `https`, and `mailto` links in note content, todo descriptions, and legacy markdown open in the system handler; other schemes are blocked. A dialog lists the current shortcuts.
 - **No WebView context menu.** Right-click context menus from the WebView, including Save as, Print, More tools, and Inspect, are disabled in the main, sticky, and quick-capture windows.
@@ -42,8 +44,10 @@ Organize work into projects and notes, write long-form rich-text notes with in-c
 
 ```bash
 npm install
-npm run tauri dev
+npm run tauri:dev
 ```
+
+`npm run tauri:dev` merges `src-tauri/tauri.dev.conf.json`, which sets the identifier `dev.stickydev.desktop.dev` and keeps the updater configuration from `tauri.conf.json`. Development runs therefore use their own app data and WebView2 folders and never collide with an installed StickyDev build, which keeps identifier `dev.stickydev.desktop`.
 
 Useful checks:
 
@@ -98,20 +102,30 @@ Add a code block, optionally enter a title up to 120 characters, choose a langua
 - CSV previews sniff comma, semicolon, tab, and pipe delimiters from the first 8 rows, fall back to comma, and display at most 2000 rows.
 - Reorder attachments with the drag handle or `Alt+Arrow`. Removing an attachment deletes copied storage but leaves linked files on disk.
 
-### Saved commands
+### Saved commands and applications
 
 1. Add a command with an optional title (up to 120 characters), shell, WSL distribution when applicable, working folder, environment variables, and command text (up to 8000 characters). The shell and working folder start from Settings. Use **Browse** to pick a folder or type it directly.
-2. Add up to 32 environment variables per command. Names are trimmed, must match `[A-Za-z_][A-Za-z0-9_]*`, and are limited to 128 characters; values are limited to 4000 characters. Duplicates are rejected case-insensitively, values cannot contain null characters, and `STICKYDEV_COMMAND` and `WSLENV` are reserved.
-3. Click **Run** to open the confirmation dialog. It shows the title when set, shell, working directory, complete command text, and environment variables in a separate section with the note that they are passed to the process environment. The first run in a note needs confirmation.
-4. Use the split arrow next to **Run** to choose **Run in terminal tab** or **Run in new window**. The tab label and new-window title use the command title when present; otherwise they use a command summary.
-5. After a confirmed run, check **Trust this note** to skip the dialog for later explicit Run clicks in that note. **Revoke trust** in the commands section restores the dialog.
-6. Edit or delete commands after confirmation. Editing reuses the saved title, folder, and environment variables. Deleting a command leaves its earlier run history snapshots readable.
-7. **History** opens the note's run history with **Refresh** and **Close**.
-8. Reorder commands with the drag handle or `Alt+Arrow`.
+2. To attach an installed application, choose **Installed application** in the command form, search the list, pick an application, and optionally enter a title. Use **Rescan** to refresh the list after installing something, or **Browse** to choose an application file that is not listed. StickyDev rejects files that are not applications on the current platform. StickyDev stores the application path and its PNG icon with the note and leaves the shell, folder, and command text fields empty.
+3. Add up to 32 environment variables per command. Names are trimmed, must match `[A-Za-z_][A-Za-z0-9_]*`, and are limited to 128 characters; values are limited to 4000 characters. Duplicates are rejected case-insensitively, values cannot contain null characters, and `STICKYDEV_COMMAND` and `WSLENV` are reserved.
+4. Click **Run** to open the confirmation dialog. It shows the title when set, shell, working directory, complete command text, and environment variables in a separate section with the note that they are passed to the process environment. Application commands show the path and icon instead and say the application opens outside StickyDev. The first run in a note needs confirmation.
+5. Use the split arrow next to **Run** to choose **Run in terminal tab** or **Run in new window**. Application commands show a single **Launch** button instead. The tab label and new-window title use the command title when present; otherwise they use a command summary.
+6. After a confirmed run, check **Trust this note** to skip the dialog for later explicit Run clicks in that note. **Revoke trust** in the commands section restores the dialog.
+7. Edit or delete commands after confirmation. Editing reuses the saved title, folder, and environment variables. Deleting a command leaves its earlier run history snapshots readable.
+8. **History** opens the note's run history with **Refresh** and **Close**.
+9. Reorder commands with the drag handle or `Alt+Arrow`.
+
+### Command groups
+
+1. Click **New group**, enter a name up to 120 characters, and create it. Use the edit button on a group to rename it, or the delete button to remove the group after confirmation. Use the chevron button in the group header to collapse or expand its steps and **Add existing command** control. The header keeps **Run**, rename, and delete controls available while collapsed.
+2. Add commands as steps by choosing an ungrouped command from **Add existing command** in the group card, choosing a group while adding or editing a command, or editing an existing command. Each command belongs to at most one group.
+3. Reorder steps inside a group with the drag handle or `Alt+Arrow`. Steps run top to bottom in the numbered order shown.
+4. Click the group's **Run** button or choose **Run group in terminal tab** or **Run group in new window** from its split menu. An all-application group shows a single **Launch** button. The confirmation dialog for an untrusted note lists every step in order with its shell, working folder, command text, application path, and environment variables. Checking **Trust this note** skips the dialog for later explicit group runs in that note.
+5. Each step waits for the previous terminal tab, new window, or application launch to finish opening before the next step starts. A long-running command keeps running while later steps open; steps do not wait for a command to exit. Application steps ignore the terminal tab or new window choice and open outside StickyDev. If a step fails to open, later steps do not start, terminals, windows, or applications already opened stay open, and the notice names the failed step and reason.
+6. Deleting a group keeps its commands and moves them back to ungrouped commands. Deleting a command removes it from its group. Groups and step order travel in backups.
 
 ### Terminal dock
 
-A terminal tab starts when a command runs in terminal-tab mode. Each tab shows a status indicator and its title, with **Stop**, **Restart**, and close controls. Restart runs the saved command again in a fresh process. Collapsing the dock keeps scrollback. Closing the app stops all terminal sessions.
+A terminal tab starts when a command runs in terminal-tab mode. Each tab shows a status indicator and its title, with **Stop**, **Restart**, and close controls. Closing a tab checks whether its process is still running. If it is running or starting, a confirmation dialog shows the command and working folder; confirming stops the process and its child processes before closing the tab, while Cancel keeps the tab open. Restart runs the saved command again in a fresh process. Collapsing the dock keeps scrollback. Closing the app stops all terminal sessions.
 
 - **Find** or `Ctrl+F` opens search. Typing highlights matches and shows the match position. Enter or the arrow buttons move to the next or previous match, Shift+Enter moves to the previous match, and Escape or Close clears decorations and returns focus to the terminal. A query with no matches shows `No matches`.
 - **Copy** copies the current selection and is disabled without one. Selecting a search match enables it.
@@ -120,11 +134,11 @@ A terminal tab starts when a command runs in terminal-tab mode. Each tab shows a
 
 ### Floating sticky notes
 
-Each sticky window shows only the note content and the enabled todos, code snippets, attachments, and commands, without section headings. Rich note content keeps headings, inline formatting, lists, safe links, read-only checklists with their checked state, and tables, and wide tables scroll horizontally when the window is narrow. Attachments appear as compact rows with type icon, name, and size; commands show a title or first line with a shell badge. Up to 20 windows can be open for one note at a time; a slot badge such as `#2` appears when a note has more than one window.
+Each sticky window shows only the note content and the enabled todos, code snippets, attachments, and commands, without section headings. Rich note content keeps headings, inline formatting, lists, safe links, read-only checklists with their checked state, and tables, and wide tables scroll horizontally when the window is narrow. Attachments appear as compact rows with type icon, name, and size; commands show a title or first line with a shell badge or an `app` badge and the stored application icon, plus an icon-only Run or Launch button. Clicking the command Run icon opens or focuses the main app and starts the command in its terminal dock or launches the application outside StickyDev. On an untrusted note, the main app shows the same command confirmation dialog first. Opening a note that already has a floating sticky window brings that existing window forward instead of opening another.
 
 Use the eye toggle on each todo, code snippet, attachment, and command in the main window to control whether it appears on floating sticky windows. The eye icon with a slash hides an item, the open eye shows it, and the choice saves with the item and travels in backups. New items are shown by default. If every item is hidden and there is no note content, the sticky window explains that nothing is shown and points back to the main window eye toggles.
 
-Drag the header to move the window, drag the bottom-right grip to resize it, and use the pin button to toggle always-on-top. The pin icon is outlined when unpinned and filled when pinned. **Open main app** focuses the main window or recreates it if closed. The dock button closes the sticky window and focuses or recreates the main window. Each slot saves position, size, and pin state between launches. New windows start pinned according to the **Keep new sticky notes always on top** setting, and the pin button saves the new state for that slot. Edits sync both ways with the main window, and deleting a note or its project closes its sticky windows. `Ctrl+Enter` adds a todo from a sticky window.
+Drag the header to move the window, drag the bottom-right grip to resize it, and use the pin button to toggle always-on-top. The pin icon is outlined when unpinned and filled when pinned. **Open main app** focuses the main window or recreates it if closed. The dock button closes the sticky window and focuses or recreates the main window. Each slot saves position, size, and pin state between launches. New windows start pinned according to the **Keep new sticky notes always on top** setting, and the pin button saves the new state for that slot. Edits and deletions sync live with the main window, updating existing sticky windows in place, and deleting a note or its project closes its sticky windows. `Ctrl+Enter` adds a todo from a sticky window.
 
 ### Tray and quick capture
 
@@ -150,8 +164,8 @@ Open **Data > Recently deleted** to see deleted projects and notes with their de
 
 The **Data** menu holds backups, archived notes, and the data folder shortcut:
 
-- **Export encrypted backup…** validates the passphrase (at least 8 characters and at most 1024 bytes, entered twice), flushes pending edits, and writes an encrypted `.stn` backup with a default name of `stickydev-backup-YYYY-MM-DD.stn`. It contains projects, notes, todos, code snippets, attachments, commands with environment variables, run history, custom templates, sticky window state, and copied attachment file bytes, protected with Argon2id and ChaCha20-Poly1305. Linked attachments are stored as paths only. The passphrase is never stored or logged and cannot be recovered. Plain JSON export is no longer available.
-- **Import backup…** accepts `.stn`, `.sdev`, and `.json` files. Encrypted `.stn` and legacy `.sdev` backups are decrypted in memory after asking for the passphrase. StickyDev validates structure, limits, and schema version, then shows the file name, export date, app version, schema version, and item counts including run history. Confirming first saves a `pre-import` snapshot to `backups/`, stops running terminal tabs, closes sticky windows, and replaces the entire workspace including Recently deleted. Invalid, tampered, or newer-schema backups are rejected without touching your data.
+- **Export encrypted backup…** validates the passphrase (at least 8 characters and at most 1024 bytes, entered twice), flushes pending edits, and writes an encrypted `.stn` backup with a default name of `stickydev-backup-YYYY-MM-DD.stn`. It contains projects, notes, todos, code snippets, attachments, commands with environment variables, installed application paths and icons, command groups and step order, run history, custom templates, sticky window state, and copied attachment file bytes, protected with Argon2id and ChaCha20-Poly1305. Linked attachments are stored as paths only. The passphrase is never stored or logged and cannot be recovered. Plain JSON export is no longer available.
+- **Import backup…** accepts `.stn`, `.sdev`, and `.json` files. Encrypted `.stn` and legacy `.sdev` backups are decrypted in memory after asking for the passphrase. StickyDev validates structure, limits, and schema version, then shows the file name, export date, app version, schema version, and item counts including command groups and run history. Confirming first saves a `pre-import` snapshot to `backups/`, stops running terminal tabs, closes sticky windows, and replaces the entire workspace including Recently deleted. Invalid, tampered, or newer-schema backups are rejected without touching your data.
 - **Archived notes** lists archived notes with their project and archive time.
 - **Open data folder** opens only StickyDev's own data folder in the system file manager.
 
@@ -187,16 +201,18 @@ On macOS, use `Cmd` in place of `Ctrl` and `Option` in place of `Alt`, except wh
 | Run / confirm command | `Ctrl+Enter` |
 | Add todo in a sticky window | `Ctrl+Enter` |
 | Cancel dialog | `Esc` |
-| Move a focused drag handle (project, note, todo, snippet, command, attachment) | `Alt+Arrow Up` / `Alt+Arrow Down` |
+| Move a focused drag handle (project, note, todo, snippet, command, command group step, attachment) | `Alt+Arrow Up` / `Alt+Arrow Down` |
 | Open quick capture from any app (enable in Settings) | `Ctrl+Alt+N` (`Cmd+Option+N` on macOS) |
 
 ## Security model
 
 StickyDev treats saved commands as untrusted until you confirm them.
 
-- **Commands never run automatically.** Every run starts from an explicit click on a command's Run control.
-- **Command details are shown first.** The confirmation dialog shows the shell, working directory, complete command text, and any environment variables separately from the command text.
-- **Per-note trust.** Checking "Trust this note" in the confirmation dialog lets later explicit Run clicks in that note skip the dialog. Commands still never start on their own. Trust can be revoked at any time.
+- **Commands never run automatically.** Every run starts from an explicit click on a command's or group's Run control, including the Run icon on a command row in a floating sticky window.
+- **Command details are shown first.** The confirmation dialog shows the shell, working directory, complete command text, and any environment variables separately from the command text. Application commands show their path and icon and state that the application opens outside StickyDev. For a command group, the dialog lists every step in order with the same details.
+- **Per-note trust.** Checking "Trust this note" in the confirmation dialog lets later explicit Run clicks in that note skip the dialog. Commands and groups still never start on their own. Trust can be revoked at any time.
+- **Command groups run in sequence.** Group steps start only after the previous terminal tab, new window, or application launch finishes opening. A failed step stops later steps, leaves already-opened terminals, windows, or applications running, and reports the failed step and reason.
+- **Running terminals are confirmed before close.** Closing a terminal tab checks the live PTY session. When the process is still running or starting, the dialog shows the command and working folder, and confirming stops the process and its child processes before removing the tab. Cancel leaves the tab and process running.
 - **No shell string concatenation from fields.** Command text is passed as a single argument to the selected shell, and environment variables go through the child process environment rather than into the command text:
   - PowerShell: `powershell.exe -NoLogo -NoProfile -Command <command>` with variables in `CommandBuilder::env`.
   - cmd: `cmd.exe /D /C %STICKYDEV_COMMAND%` with the command text in the `STICKYDEV_COMMAND` environment value and variables in `CommandBuilder::env`.
@@ -206,7 +222,7 @@ StickyDev treats saved commands as untrusted until you confirm them.
 - **Validation everywhere.** Environment variable rules, path handling, lengths, and shell values are checked in Rust for database writes, backup import, and invocation building.
 - **Minimal Tauri capabilities.** The main window has only native file pickers (`dialog:allow-open` and `dialog:allow-save`) plus event listen and unlisten. Sticky windows have event listen and unlisten plus window resize dragging for the resize grip. Quick capture has event listen and unlisten only. There are no filesystem, shell, or updater permissions for the frontend. Tray handling and the global shortcut run in Rust.
 - **No WebView context menu.** A capture-phase context menu listener installed once in `src/main.tsx` cancels right-click menus for Save as, Print, More tools, and Inspect across the main, sticky, and quick-capture windows.
-- **Verified updates and signing.** Updater downloads are verified against the updater public key compiled into the release build, and manifests require the signed artifact version to match the announced version. Windows installers are signed in CI and checked for a valid Authenticode signature and timestamp before release. Certificates and updater private keys stay in CI secrets and are never committed.
+- **Verified updates and signing.** Updater downloads are verified against the updater public key compiled into the release build, and manifests require the signed artifact version to match the announced version. Optional Windows Authenticode signatures can be checked with `scripts/verify-windows-signatures.ps1` before publishing. Certificates and updater private keys stay outside the repository and are never committed.
 - **Restricted openers.** Rust allows external links only for `http`, `https`, and `mailto`, opens attachment paths only for saved attachments, and opens only the StickyDev data folder on request.
 - **Strict CSP and sanitized content.** The content security policy restricts scripts, workers, fonts, and connections to the app and its embedded worker. Raw HTML in markdown is disabled, legacy markdown note content converts to sanitized HTML, and disallowed link schemes render as plain text.
 - **Encrypted backup exports.** Every exported backup uses a passphrase. StickyDev derives a 256-bit key with Argon2id (64 MiB memory, 3 iterations, 1 lane) and a random 16-byte salt, then encrypts with ChaCha20-Poly1305 and a random 12-byte nonce. The `STICKYDEV-ENC-1` magic, salt, and nonce form a 43-byte header authenticated as additional data, so changing the header, ciphertext, or tag makes decryption fail. Exported `.stn` files are encrypted; the live database, copied attachments, and automatic local snapshots in `backups/` remain unencrypted local files. Legacy plain `.json` and `.sdev` backups can still be imported.
@@ -215,15 +231,19 @@ StickyDev treats saved commands as untrusted until you confirm them.
 
 - **Embedded terminal tabs.** StickyDev starts the selected shell as a PTY through `portable-pty` and streams output to xterm.js. PowerShell receives the command as one `-Command` argument. cmd receives `%STICKYDEV_COMMAND%` as its `/C` argument with the command text in `STICKYDEV_COMMAND`, because `portable-pty` quotes argv with C-style backslashes that `cmd.exe` does not parse. WSL runs `wsl.exe -d <distro> --cd <path> -- bash -lc <command>` with variable names merged into `WSLENV` and values in the process environment. Bash and Zsh start as PTYs with the command passed as one `-lc` argument and variables in the process environment.
 - **Environment variables.** For every shell, per-command variables are passed through `CommandBuilder::env`, never concatenated into command text. `STICKYDEV_COMMAND` and `WSLENV` are reserved. PowerShell and WSL commands read values with `$env:NAME` or `$NAME`, and Bash and Zsh with `$NAME`. Child processes inherit the variables, and `set NAME` in cmd prints the value. Because cmd expands `STICKYDEV_COMMAND` in one pass, a `%NAME%` reference written inside saved cmd command text is not re-expanded; reference the variable through `set` or a child process instead.
-- **Stopping Unix runs.** On Unix, Stop sends `SIGKILL` to the child's process group with `kill(-pgid, SIGKILL)` and falls back to the PTY killer.
-- **Run history.** Embedded runs insert a `command_runs` row when the PTY starts, then finalize it as `completed` (exit code 0), `failed` (other exit code), or `stopped`. New-window runs record `running` then `launched` or `failed`, with no exit code. Each run snapshots shell, distribution, working folder, command text, environment, run mode, title, and timestamps so history stays readable after edits or deletion.
+- **Stopping Unix runs.** On Unix, Stop sends `SIGKILL` to the child's process group with `kill(-pgid, SIGKILL)` and falls back to the PTY killer. Closing a running tab uses the same termination path, and on Windows it terminates the process tree with `taskkill /PID <pid> /T /F` before falling back to the PTY killer.
+- **Application commands stay outside the shell.** Application commands store a validated existing path and optional PNG icon, keep shell fields empty, and are rejected by terminal tab and new-window launch paths. Launching revalidates the path and that it is an application file before opening it. Without environment variables it opens through the operating system default handler (`ShellExecuteExW` on Windows, `open` on macOS, `gio launch` for `.desktop` entries and the desktop opener on Linux). When environment variables are set it starts the application as a child process so the variables reach the process environment.
+- **Run history.** Embedded runs insert a `command_runs` row when the PTY starts, then finalize it as `completed` (exit code 0), `failed` (other exit code), or `stopped`. New-window runs record `running` then `launched` or `failed`, with no exit code. Application runs record `launched` or `failed` with run mode `app` and no exit code. Each run snapshots kind, shell, distribution, working folder, command text, application path, environment, run mode, title, and timestamps so history stays readable after edits or deletion.
+- **Command groups.** The frontend runs steps one at a time and awaits each terminal launch or application launch. A terminal tab step resolves after the PTY, child process, and session record are created; a new-window step resolves after the launcher opens the window; an application step resolves after the process starts. The next step starts only after that promise resolves. A rejected step stops the remaining steps, and long-running commands are not awaited for exit.
+- **Application discovery and launch.** On Windows StickyDev scans Start Menu `.lnk` shortcuts, resolves their targets, and extracts icons with `System.Drawing.Icon::ExtractAssociatedIcon` as PNG data URLs. On macOS it scans `/Applications`, `/System/Applications`, `/System/Applications/Utilities`, and `~/Applications` for `.app` bundles and converts `.icns` icons with `sips`. On Linux it reads `.desktop` entries from XDG, Flatpak, and Snap locations and resolves PNG icons from icon theme and pixmap folders. The list is cached in memory until **Rescan**. Applications launch through `cmd.exe` shortcuts, `mmc.exe`, `open`, `gio launch`, or a direct spawn depending on the stored path type.
+- **Floating sticky handoff.** The floating sticky Run icon calls `run_command_in_main`, which checks that the command belongs to the sticky note, opens or focuses the main window, queues the command ID, and emits `sticky-run-command`. The main window's `CommandRunBridge` drains pending IDs and starts trusted commands in the terminal dock or shows the confirmation dialog for untrusted notes.
 - **New window on Windows.** StickyDev writes the target command into a PowerShell script encoded as UTF-16LE base64 for `-EncodedCommand` and runs Windows Terminal as `wt.exe -w new new-tab --title <title> ... -- powershell.exe -NoLogo -NoProfile -EncodedCommand <script>`. For PowerShell and cmd commands the script sets `$env:KEY = '<escaped>'` assignments outside the command text, then runs the saved command in the chosen folder. For WSL commands it starts `wsl.exe` through `System.Diagnostics.ProcessStartInfo` with separately quoted arguments and environment variables placed on the started process. Without Windows Terminal, it falls back to `cmd.exe /D /C start "" powershell.exe ...` in a detached console.
 - **New window on macOS and Linux.** StickyDev writes an executable `0700` script in a private `0700` temporary folder under the system temp directory. The script starts with `#!/bin/sh`, exports each variable as `export KEY='<escaped>'` outside the command text, changes to the working folder, and `exec`s the shell with the command as one argument. On macOS the script has a `.command` extension and opens with `open -a Terminal`. On Linux StickyDev runs `$TERMINAL -e <script>` when `$TERMINAL` is a plain executable name or path, then tries `gnome-terminal`, `konsole`, `xfce4-terminal`, `alacritty`, `kitty`, `wezterm`, and `xterm`. If none is found, the run fails with a message listing supported emulators.
 - **Shell availability.** WSL distribution discovery runs `wsl.exe -l -q` and decodes UTF-16LE output. Before any run, Rust checks that the chosen shell is available on the host and rejects Windows-only shells on Unix and Unix shells on Windows.
 
 ## Data location and safety
 
-StickyDev stores data in the Tauri app data directory for identifier `dev.stickydev.desktop`:
+StickyDev stores data in the Tauri app data directory for identifier `dev.stickydev.desktop`. Development runs use identifier `dev.stickydev.desktop.dev` instead, so their data stays separate from an installed app.
 
 - Windows: `%APPDATA%\dev.stickydev.desktop\`
 - macOS: `~/Library/Application Support/dev.stickydev.desktop/`
@@ -233,7 +253,7 @@ StickyDev stores data in the Tauri app data directory for identifier `dev.sticky
 - Snapshots and backups: `backups/`
 - Settings: `settings.json` with `terminalFontSize`, `terminalScrollback`, `defaultShell`, `defaultWorkingFolder`, `stickyAlwaysOnTop`, and `globalShortcutEnabled`
 
-Schema migrations in `src-tauri/migrations` bring a new database to schema v9. Released fixture snapshots in `src-tauri/tests/fixtures` cover v1 through v8 and are tested through the v9 upgrade:
+Schema migrations in `src-tauri/migrations` bring a new database to schema v12. Released fixture snapshots in `src-tauri/tests/fixtures` cover v1 through v8 and are tested through the v12 upgrade:
 
 - v4 adds `commands.env_vars` and the `command_runs` table.
 - v5 adds `notes.archived_at`, `sticky_windows`, and `note_templates`.
@@ -241,6 +261,9 @@ Schema migrations in `src-tauri/migrations` bring a new database to schema v9. R
 - v7 adds `notes.body_markdown` and `note_templates.body_markdown` for long-form note content.
 - v8 renames those columns to `body_html` so the WYSIWYG editor stores HTML. Legacy v7 markdown content stays readable and converts to sanitized HTML on display, and backups with `bodyMarkdown` still import.
 - v9 adds `show_on_sticky` (default 1) to `todos`, `code_blocks`, `attachments`, and `commands` so each item can be shown or hidden on floating sticky windows.
+- v10 adds `command_groups` for named per-note groups and adds `group_id` and `group_order` to `commands` so saved commands can run as ordered group steps. Deleting a group keeps its commands and clears their group fields; deleting a note cascades to its groups.
+- v11 rebuilds `commands` and `command_runs` so shell checks apply only to shell commands, adds `kind`, `app_path`, and `app_icon` to `commands`, and adds `kind` and `app_path` to `command_runs`. Existing rows upgrade as shell commands with empty application fields.
+- v12 rebuilds `commands` and `command_runs` again to repair databases stamped as v11 by a build that added the application columns with `ALTER TABLE` and left the old shell-only `CHECK` constraints in place, which rejected saving an application command with an empty shell. It also allows `app` as a `command_runs.run_mode`.
 
 Linked attachments stay at their original paths. The theme and light palette choices live in webview local storage. Settings are validated and written atomically, with defaults restored when the file is missing, partial, corrupted, or out of range.
 
@@ -273,7 +296,7 @@ TAURI_SIGNING_PRIVATE_KEY=<path-or-key> npm run tauri build
 
 Bundle targets come from platform configs merged over `src-tauri/tauri.conf.json`: `tauri.windows.conf.json` (`msi`, `nsis`), `tauri.macos.conf.json` (`app`, `dmg`), and `tauri.linux.conf.json` (`deb`, `appimage`). `src-tauri/tauri.ci.conf.json` disables updater artifacts for unsigned Unix bundle jobs.
 
-Because `createUpdaterArtifacts` is enabled, Tauri requires `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when set) for any bundle build, even when no updater endpoint is configured. Without it, the build stops with "A public key has been found, but no private key". Use `npm run tauri build -- --no-bundle` for an executable-only build.
+Because `createUpdaterArtifacts` is enabled, Tauri requires `TAURI_SIGNING_PRIVATE_KEY` (and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when set) for any Windows bundle build. Without it, the build stops with "A public key has been found, but no private key". Use `npm run tauri build -- --no-bundle` for an executable-only build.
 
 Outputs:
 
@@ -283,28 +306,26 @@ Outputs:
 - `src-tauri/target/release/bundle/deb/` (`.deb`) and `appimage/` (`.AppImage`) on Linux
 - `src-tauri/target/release/stickydev.exe` (unbundled executable on Windows)
 
-The checked-in `src-tauri/tauri.conf.json` enables `createUpdaterArtifacts`, embeds an updater `pubkey`, and leaves `endpoints` empty, with `requireSignedVersion: true` and passive Windows install mode. Because no endpoint is set, a build without injected updater settings shows updates as not configured and disables **Check for updates**.
+The checked-in `src-tauri/tauri.conf.json` enables `createUpdaterArtifacts`, embeds the updater `pubkey`, and points `endpoints` at `https://github.com/hadyjsc/sticky-dev/releases/latest/download/latest.json`, with `requireSignedVersion: true` and passive Windows install mode. The embedded pubkey belongs to the local signing key kept outside the repository (`C:\Users\Avows\Documents\HES\key\stickydev.key`, minisign key ID `694F0174BFFB2B18`). Never commit that private key or print its contents. `npm run tauri:dev` merges `src-tauri/tauri.dev.conf.json`, which overrides only the identifier to `dev.stickydev.desktop.dev`, so development runs use the same updater public key and endpoint as release builds.
 
-For a local build with updater endpoints and optional Windows signing:
+To build signed installers with the existing key:
 
-1. Generate an updater key pair with `npx tauri signer generate`. Keep the private key outside the repository. Set `TAURI_SIGNING_PRIVATE_KEY` to its contents or path and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when set.
-2. Set `STICKYDEV_UPDATER_PUBKEY` to the public key from the generated `.pub` file.
-3. Generate the release override config:
+```bash
+TAURI_SIGNING_PRIVATE_KEY=<path to stickydev.key> npm run tauri build
+```
 
-   ```bash
-   node scripts/release-config.mjs --out src-tauri/tauri.release.conf.json --repository owner/repo
-   ```
+Add `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` only when the key has a password. Tauri writes `.sig` files beside the MSI and NSIS installers, and those signatures are verified against the pubkey compiled into the app.
 
-   Use `--endpoint https://example.com/latest.json` instead of `--repository` to override the manifest URL. Set `STICKYDEV_CERT_THUMBPRINT` to a 40-character SHA-1 certificate thumbprint and add `--require-cert` only when a matching Windows signing certificate is installed. Without a thumbprint the local build is unsigned.
-4. Build with the generated config:
+Windows Authenticode signing is separate from updater signing. To sign the installers, configure a certificate thumbprint and certificate requirement with `scripts/release-config.mjs` into the ignored `src-tauri/tauri.release.conf.json`, then pass it to the build:
 
-   ```bash
-   npm run tauri build -- --config src-tauri/tauri.release.conf.json
-   ```
+```bash
+STICKYDEV_CERT_THUMBPRINT=<40-char SHA-1 thumbprint> node scripts/release-config.mjs --out src-tauri/tauri.release.conf.json --require-cert
+npm run tauri build -- --config src-tauri/tauri.release.conf.json
+```
 
-   `src-tauri/tauri.release.conf.json` is ignored by git.
+`scripts/release-config.mjs` also supports `--endpoint` or `--repository` overrides and `STICKYDEV_UPDATER_PUBKEY` when a different key pair is needed. Keep `src-tauri/tauri.release.conf.json` ignored and untracked.
 
-Verify Authenticode signatures before publishing:
+Verify Authenticode signatures before publishing when the installers were signed:
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/verify-windows-signatures.ps1
@@ -315,10 +336,10 @@ The script requires a valid signature, signer certificate, timestamp countersign
 Generate release notes, checksums, and the update manifest:
 
 ```bash
-GITHUB_REPOSITORY=owner/repo npm run release:notes
+npm run release:notes
 ```
 
-`release:notes` accepts `--repository owner/repo` and `--tag vX.Y.Z` and requires `.msi.sig` and `-setup.exe.sig` beside the installers. It writes `release-notes.md`, `SHA256SUMS.txt`, and `latest.json` to `src-tauri/target/release/bundle/`. The manifest lists `windows-x86_64-nsis`, `windows-x86_64-msi`, and a `windows-x86_64` fallback for the NSIS installer, each with its signature and asset URL.
+`release:notes` accepts `--repository owner/repo` and `--tag vX.Y.Z`. When neither `GITHUB_REPOSITORY` nor `--repository` is set, it reads the GitHub repository from the updater endpoint in `src-tauri/tauri.conf.json`. It requires `.msi.sig` and `-setup.exe.sig` beside the installers. It writes `release-notes.md`, `SHA256SUMS.txt`, and `latest.json` to `src-tauri/target/release/bundle/`. The manifest lists `windows-x86_64-nsis`, `windows-x86_64-msi`, and a `windows-x86_64` fallback for the NSIS installer, each with its signature and asset URL, and the script prints the exact files to upload.
 
 The NSIS installer installs per user without elevation into `%LOCALAPPDATA%\StickyDev`. The MSI is per machine, prompts for elevation, and installs into `C:\Program Files\StickyDev` on a clean machine; it reuses an install folder recorded by StickyDev in the registry when present. Both use the icon generated from `src-tauri/icons/app-icon.svg`.
 
@@ -333,29 +354,30 @@ node scripts/bump-version.mjs --check
 
 The script accepts strict `major.minor.patch` versions and updates `package.json`, root entries in `package-lock.json`, `src-tauri/Cargo.toml`, the `stickydev` package in `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`. It does not commit, tag, or edit `CHANGELOG.md`.
 
-To prepare a release:
+To publish a release manually:
 
 1. Run `npm run bump:version <version>` and add a `## [<version>] - YYYY-MM-DD` section to `CHANGELOG.md`.
-2. Run `npm ci`, `npm run format`, `npm run build`, `npm test`, `node scripts/bump-version.mjs --check`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`. Build with `npm run tauri build -- --no-bundle` and run `npm run test:e2e` before tagging.
-3. Commit the changes, tag the commit as `v<version>`, and push the commit and tag.
-- **`verify`** runs on `windows-latest`, `ubuntu-22.04`, and `macos-latest` with fail-fast disabled. Linux installs WebKitGTK and Tauri packages first. It runs `npm ci`, Prettier, frontend build, `npm test`, version consistency, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`.
-- **`e2e`** runs on `windows-latest` after `verify`: it builds with `npm run tauri build -- --no-bundle` and runs `npm run test:e2e` with a 45-minute timeout.
-- **`bundle-unix`** runs after `verify` on pushes (not pull requests) on `ubuntu-22.04` and `macos-latest`. It builds unsigned bundles with `npm run tauri build -- --config src-tauri/tauri.ci.conf.json` and uploads `.deb`, `.AppImage`, `.dmg`, and `.app` artifacts.
-- **`bundle`** runs on `windows-latest` for pushes (not pull requests). It needs these repository settings:
+2. Run `npm ci`, `npm run format`, `npm run build`, `npm test`, `node scripts/bump-version.mjs --check`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`. Build with `npm run tauri build -- --no-bundle` and run `npm run test:e2e` on Windows before tagging.
+3. Build signed installers with `TAURI_SIGNING_PRIVATE_KEY` set to the local `stickydev.key` path:
 
-| Name | Kind | Purpose |
-| --- | --- | --- |
-| `WINDOWS_CERTIFICATE` | Secret | Base64-encoded PFX code signing certificate with private key |
-| `WINDOWS_CERTIFICATE_PASSWORD` | Secret | Password for the PFX |
-| `TAURI_SIGNING_PRIVATE_KEY` | Secret | Updater signing private key |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Secret | Optional password for the updater private key |
-| `STICKYDEV_UPDATER_PUBKEY` | Repository variable | Updater public key embedded in the app and override config |
+   ```bash
+   TAURI_SIGNING_PRIVATE_KEY=<path to stickydev.key> npm run tauri build
+   ```
 
-The bundle job validates that these settings exist, imports the PFX into `Cert:\CurrentUser\My`, records only its SHA-1 thumbprint, deletes the PFX file, runs `scripts/release-config.mjs --require-cert`, builds signed MSI and NSIS installers, verifies Authenticode signatures and timestamps, generates `latest.json`, checksums, and release notes, and uploads installers, `.sig` files, `latest.json`, `SHA256SUMS.txt`, and `release-notes.md`. A cleanup step always removes the imported certificate.
+4. Run `npm run release:notes`. The script reads the repository from the updater endpoint, verifies the version matches `src-tauri/tauri.conf.json`, and writes `release-notes.md`, `SHA256SUMS.txt`, and `latest.json` to `src-tauri/target/release/bundle/`.
+5. On GitHub, create or edit the release for tag `v<version>` and mark it as **Latest**. Upload these assets with their exact filenames:
 
-On a `v*` tag, the bundle job checks that the tag equals `v` plus the app version before building. If it matches, it creates a GitHub release named after the version with both installers, `.sig` files, `latest.json`, `SHA256SUMS.txt`, and release notes. A mismatched tag fails before building.
+   - `latest.json` from `src-tauri/target/release/bundle/`
+   - The NSIS setup installer, for example `StickyDev_<version>_x64-setup.exe` from `src-tauri/target/release/bundle/nsis/`
+   - The MSI installer, for example `StickyDev_<version>_x64_en-US.msi` from `src-tauri/target/release/bundle/msi/`
+   - Optionally the `.sig` files beside both installers and `SHA256SUMS.txt`
 
-The local repository has no configured remote, so the signing and update path have not run against GitHub or a real trusted certificate.
+   Paste `release-notes.md` into the release description. Asset filenames must match the URLs inside `latest.json`, and `latest.json` must be attached to the release marked Latest because the app fetches it from `/releases/latest/download/latest.json`.
+6. Commit the changes and tag the commit as `v<version>`. Push only when needed.
+
+Installed builds made before this updater configuration (including the 1.0.0 builds on the release page, whose `latest.json` and signatures are absent and whose endpoint list was empty) cannot update themselves. Install one 1.1.0 or later build manually; builds after that check the release page on startup and in Settings.
+
+The repository has no continuous integration workflow; verification and publishing steps above run locally.
 
 ### Upgrading to a new version
 
@@ -372,7 +394,7 @@ A database newer than the installed app is refused, so an older build never modi
 
 ### What uninstall does to app data
 
-Both Windows installers were installed, upgraded, and uninstalled silently during the 0.2.0 verification run before the 1.0.0 release. The 1.0.0 release has not repeated clean-machine installer and uninstall tests. Observed behavior from that run:
+Both Windows installers were installed, upgraded, and uninstalled silently during the 0.2.0 verification run before the 1.0.0 release. The 1.0.0 and 1.1.0 releases have not repeated clean-machine installer and uninstall tests. Observed behavior from that run:
 
 | Installer | Installs to | Uninstall entry | Shortcuts | Left behind after uninstall |
 | --- | --- | --- | --- | --- |
@@ -401,7 +423,7 @@ src-tauri/                  Rust backend
   capabilities/             Minimal Tauri capability sets for main, sticky, and quick-capture windows
   examples/                 Fixture generator (make_fixtures.rs)
   icons/                    App icon source (app-icon.svg) and generated icon set
-  migrations/               SQLite schema migrations (0001 through 0009)
+  migrations/               SQLite schema migrations (0001 through 0010)
   src/backup.rs             Pre-migration, pre-update, and pre-import snapshots, backup export, inspect, and import, and encrypted `.stn` backup encoding
   src/encryption.rs         Argon2id key derivation, ChaCha20-Poly1305 backup encryption, and passphrase validation
   src/db/                   Database models, queries, migrations runner, command run history, templates, sticky window state, trash queries
@@ -413,7 +435,7 @@ src-tauri/                  Rust backend
   src/sticky.rs             Floating sticky window management
   src/tray.rs               Tray icon, menu, and pending tray action handoff
   src/update.rs             Updater commands, phase lock, download events, and pre-update snapshot
-  tests/fixtures/           Released schema fixture databases (v1.db through v8.db), tested through schema v9
+  tests/fixtures/           Released schema fixture databases (v1.db through v8.db), tested through schema v12
   tauri.conf.json           Base Tauri config
   tauri.windows.conf.json   Windows bundle targets (msi, nsis)
   tauri.macos.conf.json     macOS bundle targets (app, dmg)

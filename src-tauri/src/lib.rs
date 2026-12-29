@@ -1,3 +1,4 @@
+mod apps;
 mod backup;
 mod db;
 mod encryption;
@@ -107,6 +108,11 @@ pub fn run() {
             db::commands::update_command,
             db::commands::delete_command,
             db::commands::reorder_commands,
+            db::commands::create_command_group,
+            db::commands::update_command_group,
+            db::commands::delete_command_group,
+            db::commands::set_command_group,
+            db::commands::reorder_group_commands,
             db::commands::reorder_attachments,
             db::commands::list_command_runs,
             db::commands::create_template,
@@ -130,10 +136,14 @@ pub fn run() {
             terminal::start_terminal,
             terminal::write_terminal,
             terminal::resize_terminal,
+            terminal::terminal_is_running,
             terminal::stop_terminal,
             terminal::stop_all_terminals,
             shell::distros::list_wsl_distros,
             shell::launch::run_command_in_new_window,
+            apps::list_installed_apps,
+            apps::inspect_app,
+            apps::run_app_command,
             sticky::open_sticky_note,
             sticky::sticky_window_info,
             sticky::sticky_ready,
@@ -141,7 +151,10 @@ pub fn run() {
             sticky::start_sticky_drag,
             sticky::set_sticky_window_title,
             sticky::dock_sticky_window,
+            sticky::close_sticky_window,
             sticky::open_main_window,
+            sticky::run_command_in_main,
+            sticky::take_pending_command_runs,
             quick_capture::open_quick_capture,
             quick_capture::quick_capture_ready,
             quick_capture::hide_quick_capture,

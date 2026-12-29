@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import type { Note } from "../types";
-import { applyNotePatch, stickyNoteIdFromLabel } from "./workspace";
+import type { Note, WorkspaceChangedEvent } from "../types";
+import { applyNotePatch, shouldRefreshWorkspace, stickyNoteIdFromLabel } from "./workspace";
+
+function change(
+  origin: string,
+  kind: WorkspaceChangedEvent["kind"],
+  noteId: number | null,
+): WorkspaceChangedEvent {
+  return { origin, kind, noteId };
+}
 
 describe("stickyNoteIdFromLabel", () => {
   it("parses the first sticky window and extra floating slots", () => {
@@ -20,6 +28,21 @@ describe("stickyNoteIdFromLabel", () => {
     expect(stickyNoteIdFromLabel("sticky-42-0")).toBeNull();
     expect(stickyNoteIdFromLabel("sticky-abc")).toBeNull();
     expect(stickyNoteIdFromLabel("sticky-42-extra")).toBeNull();
+  });
+});
+
+describe("shouldRefreshWorkspace", () => {
+  it("refreshes an existing sticky window for live changes to its own note", () => {
+    expect(shouldRefreshWorkspace("sticky-1", 1, change("main", "note", 1))).toBe(true);
+    expect(shouldRefreshWorkspace("sticky-1", 1, change("main", "todos", 1))).toBe(true);
+    expect(shouldRefreshWorkspace("sticky-1", 1, change("main", "note", 2))).toBe(false);
+    expect(shouldRefreshWorkspace("sticky-1", 1, change("sticky-1", "note", 1))).toBe(false);
+  });
+
+  it("refreshes the main window only for changes coming from other windows", () => {
+    expect(shouldRefreshWorkspace("main", null, change("sticky-1", "todos", 1))).toBe(true);
+    expect(shouldRefreshWorkspace("main", null, change("quick-capture", "note", 1))).toBe(true);
+    expect(shouldRefreshWorkspace("main", null, change("main", "note", 1))).toBe(false);
   });
 });
 
